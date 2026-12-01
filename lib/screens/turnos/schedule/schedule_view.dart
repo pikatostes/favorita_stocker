@@ -7,6 +7,7 @@ import '../../../schedule.dart';
 import '../../../shifts.dart';
 import '../../../widgets/month_calendar.dart';
 import 'day_card.dart';
+import 'generate_day_button.dart';
 
 /// Composición visual de la pestaña Horario.
 ///
@@ -22,6 +23,7 @@ class ScheduleView extends StatelessWidget {
   final ValueChanged<DateTime> onMonthChanged;
   final VoidCallback onGoToday;
   final VoidCallback onGenerate;
+  final VoidCallback onGenerateDay;
   final VoidCallback onPublish;
   final ValueChanged<Shift> onEditShift;
   final ValueChanged<Shift> onDeleteShift;
@@ -37,6 +39,7 @@ class ScheduleView extends StatelessWidget {
     required this.onMonthChanged,
     required this.onGoToday,
     required this.onGenerate,
+    required this.onGenerateDay,
     required this.onPublish,
     required this.onEditShift,
     required this.onDeleteShift,
@@ -131,6 +134,9 @@ class ScheduleView extends StatelessWidget {
   Widget _dayDetails(BuildContext context) {
     final key = Schedule.fmt(selected);
     final shifts = data.shiftsFor(key);
+    final open = Schedule.isOpen(selected, data.special);
+    final canGenerate = isAdmin && open;
+
     if (shifts.isNotEmpty) {
       return DayCard(
         date: key,
@@ -138,6 +144,7 @@ class ScheduleView extends StatelessWidget {
         users: data.users,
         avatars: AppUser.avatarPaths(data.users),
         isAdmin: isAdmin,
+        onGenerateDay: canGenerate ? onGenerateDay : null,
         onEdit: onEditShift,
         onDelete: onDeleteShift,
         onAddShifts: onCreateShifts,
@@ -145,7 +152,6 @@ class ScheduleView extends StatelessWidget {
     }
 
     final special = data.special[key];
-    final open = Schedule.isOpen(selected, data.special);
     return Card(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
@@ -166,6 +172,13 @@ class ScheduleView extends StatelessWidget {
               Text(
                 special.note.trim(),
                 style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (canGenerate) ...[
+              const SizedBox(height: AppSpacing.md),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: GenerateDayButton(onPressed: onGenerateDay),
               ),
             ],
           ],

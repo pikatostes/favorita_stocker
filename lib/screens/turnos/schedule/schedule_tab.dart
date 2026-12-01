@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../app_design.dart';
 import '../../../auth_controller.dart';
 import '../../../data/schedule_data.dart';
 import '../../../data/schedule_repository.dart';
 import '../../../db.dart';
 import '../../../formats.dart';
+import '../../../schedule.dart';
 import '../../../shifts.dart';
 import '../../../widgets/app_ui.dart';
 import 'schedule_dates.dart';
@@ -127,6 +129,90 @@ class _ScheduleTabState extends State<ScheduleTab> {
     }
     if (!mounted) return;
     showAppSnack(context, 'Generados ${generated.length} turnos.');
+  }
+
+  /// Genera el horario del día seleccionado sin tocar el resto del mes.
+  ///
+  /// Reutiliza la última configuración usada en «Generar mes» para mantener los
+  /// mismos tramos y mínimos. Si el día ya tiene turnos, pide confirmación
+  /// porque se sustituyen.
+  Future<void> _generateDay() async {
+    if (!widget.isAdmin) return;
+
+    ScheduleData data;
+    try {
+      data = await _load();
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'No se pudieron cargar los turnos: ${describeDbError(error)}',
+      );
+      return;
+    }
+    if (!mounted) return;
+
+    final day = _selected;
+    if (!Schedule.isOpen(day, data.special)) {
+      showAppSnack(context, 'El bar no abre el ${formatLongDate(day)}.');
+      return;
+    }
+
+    final eligibleUsers = data.usersWithRole;
+    if (eligibleUsers.isEmpty) {
+      showAppSnack(
+        context,
+        'Añade al menos un usuario con puesto en la pestaña «Usuarios» '
+        'para generar.',
+      );
+      return;
+    }
+
+    final existing = data.shiftsFor(Schedule.fmt(day));
+    if (existing.isNotEmpty) {
+      final ok = await showConfirmDialog(
+        context,
+        title: '¿Regenerar el horario del ${formatLongDate(day)}?',
+        message: 'Se sustituirán los ${existing.length} turnos de ese día. '
+            'El resto del mes no cambia.',
+        confirmLabel: 'Regenerar',
+      );
+      if (!ok || !mounted) return;
+    }
+
+    final generated = ShiftGenerator.generateDay(
+      day: day,
+      users: eligibleUsers,
+      specialDays: data.special,
+      config: shiftPlanConfigNotifier.value,
+      existingMonthShifts: data.shifts,
+    );
+    if (generated.isEmpty) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'No se generó ningún turno. Revisa que haya openers disponibles '
+        'y que el equipo pueda trabajar ese día.',
+        tone: AppTone.warning,
+      );
+      return;
+    }
+
+    try {
+      await Db.i.replaceDayShifts(day, generated);
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'No se pudo generar el horario del día: ${describeDbError(error)}',
+      );
+      return;
+    }
+    if (!mounted) return;
+    showAppSnack(
+      context,
+      'Generados ${generated.length} turnos para el ${formatLongDate(day)}.',
+    );
   }
 
   Future<void> _publish() async {
@@ -272,6 +358,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
             onMonthChanged: _changeMonth,
             onGoToday: _goToday,
             onGenerate: _generate,
+            onGenerateDay: _generateDay,
             onPublish: _publish,
             onEditShift: _onShiftTap,
             onDeleteShift: _onShiftLongPress,

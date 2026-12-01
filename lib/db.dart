@@ -1158,6 +1158,23 @@ class Db {
     _changed(const {'shift'});
   }
 
+  /// Sustituye los turnos de un único día por [shifts].
+  ///
+  /// Se usa al generar el horario del día seleccionado: el resto del mes queda
+  /// intacto. La RPC es atómica y solo la puede ejecutar un administrador.
+  Future<void> replaceDayShifts(DateTime day, List<Shift> shifts) async {
+    final payload = [for (final shift in shifts) _shiftPayload(shift)];
+    try {
+      await _client.rpc('replace_day_shifts', params: {
+        'p_day': Schedule.fmt(day),
+        'p_shifts': payload,
+      });
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+    _changed(const {'shift'});
+  }
+
   /// Añade turnos sueltos sin tocar el resto del mes.
   ///
   /// Se usa para la asignación manual de personas a una franja horaria desde

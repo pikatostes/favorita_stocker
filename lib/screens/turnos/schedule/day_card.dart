@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../formats.dart';
 import '../../../shifts.dart';
 import 'add_people_dialog.dart';
+import 'generate_day_button.dart';
 import 'new_slot_dialog.dart';
 import 'shift_timeline.dart';
 
@@ -18,6 +19,7 @@ class DayCard extends StatelessWidget {
   final List<AppUser> users;
   final Map<int, String?> avatars;
   final bool isAdmin;
+  final VoidCallback? onGenerateDay;
   final ValueChanged<Shift> onEdit;
   final ValueChanged<Shift> onDelete;
   final Future<void> Function(List<Shift> shifts) onAddShifts;
@@ -29,6 +31,7 @@ class DayCard extends StatelessWidget {
     required this.users,
     required this.avatars,
     required this.isAdmin,
+    this.onGenerateDay,
     required this.onEdit,
     required this.onDelete,
     required this.onAddShifts,
@@ -130,6 +133,13 @@ class DayCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (onGenerateDay != null) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: GenerateDayButton(onPressed: onGenerateDay!),
+                    ),
+                  ],
                   const Divider(height: 16),
                   TabBar(
                     controller: tabs,

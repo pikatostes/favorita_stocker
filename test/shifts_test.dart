@@ -761,4 +761,171 @@ void main() {
       );
     });
   });
+
+  group('ShiftGenerator.generateDay', () {
+    test('genera solo el día elegido aunque no sea día habitual', () {
+      final wednesday = DateTime(2026, 10, 7);
+      final shifts = ShiftGenerator.generateDay(
+        day: wednesday,
+        users: [
+          _user(1, 'Ana', Floor.plantaBaja, opener: true),
+          _user(2, 'Luis', Floor.plantaBaja, opener: true),
+        ],
+        specialDays: const {},
+      );
+
+      expect(shifts, hasLength(2));
+      expect(shifts.every((s) => s.date == '2026-10-07'), isTrue);
+      expect(shifts.every((s) => s.status == ShiftStatus.draft), isTrue);
+      expect(
+        shifts.map((s) => s.startMin).toSet(),
+        {ShiftGenerator.openingStart, ShiftGenerator.openingEnd},
+      );
+    });
+
+    test('respeta los cierres y las aperturas excepcionales', () {
+      final closed = DateTime(2026, 10, 7);
+      final extraOpening = DateTime(2026, 10, 5); // lunes
+      final users = [_user(1, 'Ana', Floor.plantaBaja, opener: true)];
+
+      expect(
+        ShiftGenerator.generateDay(
+          day: closed,
+          users: users,
+          specialDays: {
+            '2026-10-07': SpecialDay('2026-10-07', open: false),
+          },
+        ),
+        isEmpty,
+      );
+
+      final shifts = ShiftGenerator.generateDay(
+        day: extraOpening,
+        users: users,
+        specialDays: {
+          '2026-10-05': SpecialDay('2026-10-05', open: true),
+        },
+      );
+      expect(shifts, hasLength(1));
+      expect(shifts.single.date, '2026-10-05');
+    });
+
+    test('equilibra con las horas ya asignadas en el mes', () {
+      final day = DateTime(2026, 10, 7);
+      final shifts = ShiftGenerator.generateDay(
+        day: day,
+        users: [
+          _user(1, 'Ana', Floor.plantaBaja, opener: true),
+          _user(2, 'Luis', Floor.plantaBaja, opener: true),
+        ],
+        specialDays: const {},
+        existingMonthShifts: const [
+          Shift(
+            date: '2026-10-01',
+            userId: 2,
+            userName: 'Luis',
+            position: JobPosition.camarero,
+            positionName: 'Camarero',
+            floor: Floor.plantaBaja,
+            startMin: 16 * 60,
+            endMin: 21 * 60,
+            breakMin: 0,
+          ),
+        ],
+      );
+
+      // Luis ya acumula horas, así que el turno largo (21:00–04:00) va a Ana.
+      final ana = shifts.singleWhere((s) => s.userId == 1);
+      final luis = shifts.singleWhere((s) => s.userId == 2);
+      expect(ana.startMin, ShiftGenerator.openingEnd);
+      expect(ana.endMin, ShiftGenerator.closingEnd);
+      expect(luis.startMin, ShiftGenerator.openingStart);
+      expect(luis.endMin, ShiftGenerator.openingEnd);
+    });
+
+    test('no genera sin usuarios con puesto ni sin opener', () {
+      final day = DateTime(2026, 10, 7);
+
+      expect(
+        ShiftGenerator.generateDay(
+          day: day,
+          users: const [AppUser(id: 1, name: 'Ana', floor: Floor.karaoke)],
+          specialDays: const {},
+        ),
+        isEmpty,
+      );
+      expect(
+        ShiftGenerator.generateDay(
+          day: day,
+          users: [_user(1, 'Ana', Floor.karaoke)],
+          specialDays: const {},
+        ),
+        isEmpty,
+      );
+    });
+  });
+
+  group('excepciones del calendario', () {
+    final users = [
+      _user(
+        1,
+        'Ana',
+        Floor.plantaBaja,
+        opener: true,
+        workingDays: {DateTime.friday},
+      ),
+      _user(
+        2,
+        'Luis',
+        Floor.plantaBaja,
+        opener: true,
+        workingDays: {DateTime.saturday},
+      ),
+    ];
+
+    test('en un día de excepción toda la plantilla puede trabajar', () {
+      final monday = DateTime(2026, 10, 5);
+
+      // Sin excepción, ninguno de los dos trabaja ese lunes.
+      expect(
+        ShiftGenerator.generateDay(
+          day: monday,
+          users: users,
+          specialDays: const {},
+        ),
+        isEmpty,
+      );
+
+      final shifts = ShiftGenerator.generateDay(
+        day: monday,
+        users: users,
+        specialDays: {
+          '2026-10-05': SpecialDay('2026-10-05', open: true),
+        },
+      );
+
+      expect(shifts, hasLength(2));
+      expect(shifts.map((s) => s.userId).toSet(), {1, 2});
+    });
+
+    test('la excepción también aplica al generar el mes', () {
+      final shifts = ShiftGenerator.generateMonth(
+        month: DateTime(2026, 10),
+        users: users,
+        specialDays: {
+          '2026-10-02': SpecialDay('2026-10-02', open: true),
+        },
+        config: const ShiftPlanConfig(weekdays: {DateTime.friday}),
+      );
+
+      // El viernes de excepción trabajan Ana y Luis.
+      final exceptionDay = _day(shifts, '2026-10-02');
+      expect(exceptionDay.map((s) => s.userId).toSet(), {1, 2});
+
+      // El resto de viernes sigue solo con Ana.
+      final otherFriday = _day(shifts, '2026-10-09');
+      expect(otherFriday, isNotEmpty);
+      expect(otherFriday.every((s) => s.userId == 1), isTrue);
+    });
+  });
 }

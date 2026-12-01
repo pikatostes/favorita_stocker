@@ -537,16 +537,10 @@ class ShiftGenerator {
   }) {
     if (config.validationError != null) return const [];
 
-    final active = [
-      for (final e in users)
-        if (e.active && e.id != null && e.jobPosition != null) e,
-    ];
+    final active = _activeUsers(users);
     if (active.isEmpty) return const [];
 
-    final byFloor = <Floor, List<AppUser>>{};
-    for (final e in active) {
-      byFloor.putIfAbsent(e.effectiveFloor, () => []).add(e);
-    }
+    final byFloor = _groupByFloor(active);
 
     // Horas acumuladas en el mes por empleado, para repartir los turnos largos.
     final worked = <int, int>{for (final e in active) e.id!: 0};
@@ -558,103 +552,194 @@ class ShiftGenerator {
     for (var day = 1; day <= daysInMonth; day++) {
       final d = DateTime(month.year, month.month, day);
       if (!config.weekdays.contains(d.weekday)) continue;
-      final key = Schedule.fmt(d);
-      final special = specialDays[key];
+      final special = specialDays[Schedule.fmt(d)];
       if (special != null && !special.open) continue;
+      _generateDayInto(
+        date: d,
+        byFloor: byFloor,
+        config: config,
+        worked: worked,
+        out: out,
+        allStaffCanWork: special != null,
+      );
+    }
 
-      for (final floor in Floor.values) {
-        final group = byFloor[floor];
-        if (group == null || group.isEmpty) continue;
+    return _sorted(out);
+  }
 
-        // Solo quien puede trabajar ese día de la semana. Los empleados sin
-        // restricción ([workingDays] vacío) valen cualquier día.
-        final available = [
-          for (final e in group)
-            if (e.workingDays.isEmpty || e.workingDays.contains(d.weekday)) e,
-        ];
-        if (available.isEmpty) continue;
+  /// Genera los turnos de un único día.
+  ///
+  /// Comparte la planificación de [generateMonth], pero se usa cuando el
+  /// administrador elige explícitamente una fecha: se ignoran los días de
+  /// [ShiftPlanConfig.weekdays] y solo se respetan las excepciones de cierre.
+  /// En un día marcado como excepción toda la plantilla puede trabajar, aunque
+  /// sus [AppUser.workingDays] no incluyan ese día de la semana.
+  /// [existingMonthShifts] permite equilibrar los turnos largos con las horas
+  /// ya asignadas en el mes; los turnos del propio [day] no se cuentan porque
+  /// se van a sustituir.
+  static List<Shift> generateDay({
+    required DateTime day,
+    required List<AppUser> users,
+    required Map<String, SpecialDay> specialDays,
+    ShiftPlanConfig config = const ShiftPlanConfig(),
+    Iterable<Shift> existingMonthShifts = const [],
+  }) {
+    if (config.validationError != null) return const [];
 
-        // La apertura solo la puede cubrir quien tiene `opener = true`. Si esa
-        // noche no hay ningún opener disponible, la planta no se abre y no se
-        // genera nada para ella (el hueco queda visible en el calendario).
-        final openers = [
-          for (final e in available)
-            if (e.opener) e
-        ];
-        if (openers.isEmpty) continue;
+    final active = _activeUsers(users);
+    if (active.isEmpty) return const [];
 
-        // La terraza puede empezar directamente en el segundo tramo los
-        // viernes: no hay turno en el primero y todo el mundo entra más tarde.
-        if (config.terraceFridayLate &&
-            floor == Floor.terraza &&
-            d.weekday == DateTime.friday) {
-          for (final e in available) {
-            out.add(_build(d, e, config.openingEnd, config.closingEnd));
-            worked[e.id!] = worked[e.id!]! +
-                workedMinutesFor(
-                  startMin: config.openingEnd,
-                  endMin: config.closingEnd,
-                );
-          }
-          continue;
-        }
+    final key = Schedule.fmt(day);
+    final special = specialDays[key];
+    if (special != null && !special.open) return const [];
 
-        // Mínimos de personas por tramo según la planta.
-        final mins = config.minimumsFor(floor);
-        final counts = _splitCounts(
-          n: available.length,
-          openers: openers.length,
-          openMin: mins.open,
-          peakMin: mins.peak,
-          allowFull: config.allowFullShifts,
-        );
-
-        // Los turnos completos (los más largos) van a los openers con menos
-        // horas del mes; la apertura (el más corto), a los que llevan más. Así
-        // los turnos largos rotan. Los no-openers van al segundo turno.
-        final openersByHours = openers.toList()
-          ..sort((a, b) {
-            final byHours = worked[a.id]!.compareTo(worked[b.id]!);
-            return byHours != 0 ? byHours : a.name.compareTo(b.name);
-          });
-        final fullIds =
-            openersByHours.take(counts.full).map((e) => e.id).toSet();
-        final earlyIds = (openersByHours.skip(counts.full).toList()
-              ..sort((a, b) {
-                final byHours = worked[b.id]!.compareTo(worked[a.id]!);
-                return byHours != 0 ? byHours : a.name.compareTo(b.name);
-              }))
-            .take(counts.early)
-            .map((e) => e.id)
-            .toSet();
-
-        for (final e in available) {
-          final int start;
-          final int end;
-          if (fullIds.contains(e.id)) {
-            start = config.openingStart;
-            end = config.closingEnd;
-          } else if (earlyIds.contains(e.id)) {
-            start = config.openingStart;
-            end = config.openingEnd;
-          } else {
-            start = config.openingEnd;
-            end = config.closingEnd;
-          }
-          out.add(_build(d, e, start, end));
-          worked[e.id!] =
-              worked[e.id!]! + workedMinutesFor(startMin: start, endMin: end);
-        }
+    final byFloor = _groupByFloor(active);
+    final worked = <int, int>{for (final e in active) e.id!: 0};
+    for (final shift in existingMonthShifts) {
+      if (shift.date == key) continue;
+      final current = worked[shift.userId];
+      if (current != null) {
+        worked[shift.userId] = current + shift.workedMinutes;
       }
     }
 
-    out.sort((a, b) {
+    final out = <Shift>[];
+    _generateDayInto(
+      date: day,
+      byFloor: byFloor,
+      config: config,
+      worked: worked,
+      out: out,
+      allStaffCanWork: special != null,
+    );
+    return _sorted(out);
+  }
+
+  /// Empleados que pueden recibir turnos: activos, con id y con puesto.
+  static List<AppUser> _activeUsers(List<AppUser> users) => [
+        for (final e in users)
+          if (e.active && e.id != null && e.jobPosition != null) e,
+      ];
+
+  /// Agrupa a los empleados por su planta efectiva.
+  static Map<Floor, List<AppUser>> _groupByFloor(List<AppUser> users) {
+    final byFloor = <Floor, List<AppUser>>{};
+    for (final e in users) {
+      byFloor.putIfAbsent(e.effectiveFloor, () => []).add(e);
+    }
+    return byFloor;
+  }
+
+  /// Aplica la planificación de un día a [out] y actualiza las horas
+  /// acumuladas de cada empleado en [worked].
+  ///
+  /// En los días marcados como excepción ([allStaffCanWork]) se ignora la
+  /// restricción de [AppUser.workingDays]: toda la plantilla puede trabajar.
+  static void _generateDayInto({
+    required DateTime date,
+    required Map<Floor, List<AppUser>> byFloor,
+    required ShiftPlanConfig config,
+    required Map<int, int> worked,
+    required List<Shift> out,
+    required bool allStaffCanWork,
+  }) {
+    for (final floor in Floor.values) {
+      final group = byFloor[floor];
+      if (group == null || group.isEmpty) continue;
+
+      // Solo quien puede trabajar ese día de la semana. Los empleados sin
+      // restricción ([workingDays] vacío) valen cualquier día. Las excepciones
+      // del calendario abren la mano: toda la plantilla puede trabajar.
+      final available = [
+        for (final e in group)
+          if (allStaffCanWork ||
+              e.workingDays.isEmpty ||
+              e.workingDays.contains(date.weekday)) e,
+      ];
+      if (available.isEmpty) continue;
+
+      // La apertura solo la puede cubrir quien tiene `opener = true`. Si esa
+      // noche no hay ningún opener disponible, la planta no se abre y no se
+      // genera nada para ella (el hueco queda visible en el calendario).
+      final openers = [
+        for (final e in available)
+          if (e.opener) e
+      ];
+      if (openers.isEmpty) continue;
+
+      // La terraza puede empezar directamente en el segundo tramo los
+      // viernes: no hay turno en el primero y todo el mundo entra más tarde.
+      if (config.terraceFridayLate &&
+          floor == Floor.terraza &&
+          date.weekday == DateTime.friday) {
+        for (final e in available) {
+          out.add(_build(date, e, config.openingEnd, config.closingEnd));
+          worked[e.id!] = worked[e.id!]! +
+              workedMinutesFor(
+                startMin: config.openingEnd,
+                endMin: config.closingEnd,
+              );
+        }
+        continue;
+      }
+
+      // Mínimos de personas por tramo según la planta.
+      final mins = config.minimumsFor(floor);
+      final counts = _splitCounts(
+        n: available.length,
+        openers: openers.length,
+        openMin: mins.open,
+        peakMin: mins.peak,
+        allowFull: config.allowFullShifts,
+      );
+
+      // Los turnos completos (los más largos) van a los openers con menos
+      // horas del mes; la apertura (el más corto), a los que llevan más. Así
+      // los turnos largos rotan. Los no-openers van al segundo turno.
+      final openersByHours = openers.toList()
+        ..sort((a, b) {
+          final byHours = worked[a.id]!.compareTo(worked[b.id]!);
+          return byHours != 0 ? byHours : a.name.compareTo(b.name);
+        });
+      final fullIds =
+          openersByHours.take(counts.full).map((e) => e.id).toSet();
+      final earlyIds = (openersByHours.skip(counts.full).toList()
+            ..sort((a, b) {
+              final byHours = worked[b.id]!.compareTo(worked[a.id]!);
+              return byHours != 0 ? byHours : a.name.compareTo(b.name);
+            }))
+          .take(counts.early)
+          .map((e) => e.id)
+          .toSet();
+
+      for (final e in available) {
+        final int start;
+        final int end;
+        if (fullIds.contains(e.id)) {
+          start = config.openingStart;
+          end = config.closingEnd;
+        } else if (earlyIds.contains(e.id)) {
+          start = config.openingStart;
+          end = config.openingEnd;
+        } else {
+          start = config.openingEnd;
+          end = config.closingEnd;
+        }
+        out.add(_build(date, e, start, end));
+        worked[e.id!] =
+            worked[e.id!]! + workedMinutesFor(startMin: start, endMin: end);
+      }
+    }
+  }
+
+  static List<Shift> _sorted(List<Shift> shifts) {
+    shifts.sort((a, b) {
       final byDate = a.date.compareTo(b.date);
       if (byDate != 0) return byDate;
       final byFloor = a.floor.index.compareTo(b.floor.index);
       return byFloor != 0 ? byFloor : a.userName.compareTo(b.userName);
     });
-    return out;
+    return shifts;
   }
 
   /// Reparte [n] personas en apertura, segundo turno y turno completo para
