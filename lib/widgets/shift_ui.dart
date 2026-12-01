@@ -35,6 +35,58 @@ class ShiftStatusChip extends StatelessWidget {
       );
 }
 
+/// Inicio del turno del día calculado desde los turnos reales.
+///
+/// Muestra la hora de entrada más temprana y las personas que entran a esa
+/// hora. Al depender de los turnos guardados, refleja tanto la generación
+/// automática como las modificaciones manuales de un administrador.
+class DayStartLine extends StatelessWidget {
+  final DayShiftStart start;
+  final bool dense;
+
+  const DayStartLine({super.key, required this.start, this.dense = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: dense ? AppSpacing.sm : AppSpacing.md,
+        vertical: dense ? 5 : 7,
+      ),
+      decoration: BoxDecoration(
+        color: cs.primaryContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.login,
+            size: dense ? 15 : 17,
+            color: cs.onPrimaryContainer,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Entrada más temprana ${start.timeLabel} · ${start.workersLabel}',
+              key: const ValueKey('day-start-line'),
+              style: (dense
+                      ? theme.textTheme.bodySmall
+                      : theme.textTheme.bodyMedium)
+                  ?.copyWith(
+                color: cs.onPrimaryContainer,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Pestañas por planta del local. Cada pestaña conserva el icono de su planta
 /// y solo muestra los turnos de la planta seleccionada.
 class FloorShiftTabs extends StatelessWidget {

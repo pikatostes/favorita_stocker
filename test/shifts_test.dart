@@ -26,6 +26,24 @@ AppUser _user(
 List<Shift> _day(List<Shift> shifts, String date) =>
     shifts.where((s) => s.date == date).toList();
 
+Shift _shift({
+  int userId = 1,
+  String userName = 'Ana',
+  int startMin = 17 * 60,
+  int endMin = 20 * 60,
+}) =>
+    Shift(
+      date: '2026-10-09',
+      userId: userId,
+      userName: userName,
+      position: JobPosition.camarero,
+      positionName: 'Camarero',
+      floor: Floor.plantaBaja,
+      startMin: startMin,
+      endMin: endMin,
+      breakMin: 0,
+    );
+
 Set<String> _datesOn(List<Shift> shifts, int weekday) => shifts
     .map((s) => s.date)
     .where((d) => DateTime.parse(d).weekday == weekday)
@@ -753,10 +771,12 @@ void main() {
         isNot(const ShiftPlanConfig(allowFullShifts: false)),
       );
       expect(
-        const ShiftPlanConfig().withMinimum(
-          Floor.karaoke,
-          const FloorMinimums(open: 2, peak: 1),
-        ).minimumsFor(Floor.karaoke),
+        const ShiftPlanConfig()
+            .withMinimum(
+              Floor.karaoke,
+              const FloorMinimums(open: 2, peak: 1),
+            )
+            .minimumsFor(Floor.karaoke),
         const FloorMinimums(open: 2, peak: 1),
       );
     });
@@ -926,6 +946,55 @@ void main() {
       final otherFriday = _day(shifts, '2026-10-09');
       expect(otherFriday, isNotEmpty);
       expect(otherFriday.every((s) => s.userId == 1), isTrue);
+    });
+  });
+
+  group('inicio del turno del día', () {
+    test('usa la entrada más temprana y nombra a quienes entran a esa hora',
+        () {
+      final start = DayShiftStart.fromShifts([
+        _shift(userId: 2, userName: 'Luis', startMin: 21 * 60),
+        _shift(userId: 1, userName: 'Ana', startMin: 17 * 60),
+        _shift(userId: 3, userName: 'Marta', startMin: 17 * 60),
+      ]);
+
+      expect(start, isNotNull);
+      expect(start!.startMin, 17 * 60);
+      expect(start.timeLabel, '17:00');
+      expect(start.workerNames, ['Ana', 'Marta']);
+      expect(start.workersLabel, 'Ana, Marta');
+    });
+
+    test('la madrugada se ordena después de la noche', () {
+      final start = DayShiftStart.fromShifts([
+        _shift(userName: 'Luis', startMin: 2 * 60),
+        _shift(userName: 'Ana', startMin: 23 * 60),
+      ]);
+
+      expect(start!.startMin, 23 * 60);
+      expect(start.workerNames, ['Ana']);
+    });
+
+    test('sin turnos no hay inicio del día', () {
+      expect(DayShiftStart.fromShifts(const []), isNull);
+    });
+
+    test('refleja una entrada modificada a mano', () {
+      // El generador propuso las 16:00, pero el administrador la movió.
+      final start = DayShiftStart.fromShifts([
+        _shift(userName: 'Ana', startMin: 18 * 60 + 30),
+        _shift(userName: 'Luis', startMin: 21 * 60),
+      ]);
+
+      expect(start!.startMin, 18 * 60 + 30);
+      expect(start.timeLabel, '18:30');
+      expect(start.workerNames, ['Ana']);
+    });
+
+    test('el eje de servicio lleva la madrugada al final', () {
+      expect(serviceAxisMinute(15 * 60), 15 * 60);
+      expect(serviceAxisMinute(12 * 60), 12 * 60);
+      expect(serviceAxisMinute(2 * 60), 26 * 60);
     });
   });
 }

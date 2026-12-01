@@ -350,6 +350,75 @@ String formatHours(int minutes) {
   return m == 0 ? '$h h' : '$h h $m min';
 }
 
+/// Convierte una hora al eje continuo de la noche para ordenar y dibujar.
+///
+/// Las horas anteriores al mediodía se consideran madrugada del día siguiente:
+/// una entrada a las 02:00 queda después de una de las 23:00, pero una entrada
+/// a las 15:00 sigue siendo la primera de la tarde. Se usa para el turno del
+/// día y para la línea temporal; el solape mantiene su propio eje en
+/// `shift_overlap.dart`.
+int serviceAxisMinute(int minute) =>
+    minute < 12 * 60 ? minute + 24 * 60 : minute;
+
+/// Inicio del turno de un día: la hora de entrada más temprana y las personas
+/// que entran a esa hora.
+///
+/// Se calcula siempre desde los turnos reales, de modo que la regla funciona
+/// igual con horarios generados automáticamente o con entradas modificadas a
+/// mano por un administrador. Los turnos de madrugada se ordenan después de los
+/// de la tarde/noche.
+class DayShiftStart {
+  final int startMin;
+  final List<Shift> shifts;
+
+  const DayShiftStart({required this.startMin, required this.shifts});
+
+  /// Devuelve el inicio del día, o `null` si no hay turnos.
+  static DayShiftStart? fromShifts(Iterable<Shift> shifts) {
+    Shift? earliest;
+    int? earliestAxis;
+    final sameStart = <Shift>[];
+
+    for (final shift in shifts) {
+      final axis = serviceAxisMinute(shift.startMin);
+      if (earliest == null || axis < earliestAxis!) {
+        earliest = shift;
+        earliestAxis = axis;
+        sameStart
+          ..clear()
+          ..add(shift);
+      } else if (axis == earliestAxis) {
+        sameStart.add(shift);
+      }
+    }
+
+    if (earliest == null) return null;
+    return DayShiftStart(
+      startMin: earliest.startMin,
+      shifts: List.unmodifiable(sameStart),
+    );
+  }
+
+  String get timeLabel => formatMinutes(startMin);
+
+  /// Nombres de quienes entran a la hora más temprana, sin repetir y en orden.
+  List<String> get workerNames {
+    final names = <String>{};
+    for (final shift in shifts) {
+      final name = shift.userName.trim();
+      if (name.isNotEmpty) names.add(name);
+    }
+    final sorted = names.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return List.unmodifiable(sorted);
+  }
+
+  String get workersLabel {
+    final names = workerNames;
+    return names.isEmpty ? 'Sin nombre' : names.join(', ');
+  }
+}
+
 /// Nombre corto del día de la semana (1 = lunes .. 7 = domingo).
 const List<String> weekdayShortNames = [
   'Lun',
@@ -654,7 +723,8 @@ class ShiftGenerator {
         for (final e in group)
           if (allStaffCanWork ||
               e.workingDays.isEmpty ||
-              e.workingDays.contains(date.weekday)) e,
+              e.workingDays.contains(date.weekday))
+            e,
       ];
       if (available.isEmpty) continue;
 
@@ -701,8 +771,7 @@ class ShiftGenerator {
           final byHours = worked[a.id]!.compareTo(worked[b.id]!);
           return byHours != 0 ? byHours : a.name.compareTo(b.name);
         });
-      final fullIds =
-          openersByHours.take(counts.full).map((e) => e.id).toSet();
+      final fullIds = openersByHours.take(counts.full).map((e) => e.id).toSet();
       final earlyIds = (openersByHours.skip(counts.full).toList()
             ..sort((a, b) {
               final byHours = worked[b.id]!.compareTo(worked[a.id]!);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../formats.dart';
 import '../../../shifts.dart';
+import '../../../widgets/shift_ui.dart';
 import 'add_people_dialog.dart';
 import 'generate_day_button.dart';
 import 'new_slot_dialog.dart';
@@ -102,6 +103,7 @@ class DayCard extends StatelessWidget {
     final theme = Theme.of(context);
     final total =
         shifts.fold<int>(0, (sum, shift) => sum + shift.workedMinutes);
+    final dayStart = DayShiftStart.fromShifts(shifts);
     final byFloor = <Floor, List<Shift>>{};
     for (final shift in shifts) {
       byFloor.putIfAbsent(shift.floor, () => []).add(shift);
@@ -133,6 +135,10 @@ class DayCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (dayStart != null) ...[
+                    const SizedBox(height: 8),
+                    DayStartLine(start: dayStart),
+                  ],
                   if (onGenerateDay != null) ...[
                     const SizedBox(height: 8),
                     Align(
@@ -174,6 +180,7 @@ class DayCard extends StatelessWidget {
                               if (isAdmin) const SizedBox(height: 8),
                               ShiftTimeline(
                                 shifts: floorShifts,
+                                dayStartMin: dayStart?.startMin,
                                 avatars: avatars,
                                 onEdit: onEdit,
                                 onDelete: onDelete,

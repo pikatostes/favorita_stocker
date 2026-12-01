@@ -18,6 +18,7 @@ class AdminTonightCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final drafts = data.shiftCounts.drafts;
     final areas = data.focusShifts.map((shift) => shift.floor).toSet().length;
+    final dayStart = DayShiftStart.fromShifts(data.focusShifts);
     final title =
         '${data.focusIsTonight ? 'Esta noche' : 'Próxima noche'} · ${formatShortDate(data.focusDay)}';
 
@@ -36,6 +37,10 @@ class AdminTonightCard extends StatelessWidget {
           people: data.focusShifts.length,
           areas: areas,
         ),
+        if (dayStart != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          DayStartLine(start: dayStart, dense: true),
+        ],
         const SizedBox(height: AppSpacing.md),
         FloorShiftTabs(
           shifts: data.focusShifts,

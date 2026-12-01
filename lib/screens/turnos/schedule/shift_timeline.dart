@@ -16,21 +16,25 @@ import '../../../widgets/user_avatar.dart';
 class ShiftTimeline extends StatelessWidget {
   final List<Shift> shifts;
   final Map<int, String?> avatars;
+
+  /// Entrada más temprana del día, en minutos desde medianoche.
+  ///
+  /// Si se indica, el eje empieza ahí aunque esa persona esté en otra planta.
+  /// Así todas las plantas comparten la misma escala y el día arranca con el
+  /// turno real más temprano, ya venga del generador o de una edición manual.
+  final int? dayStartMin;
+
   final ValueChanged<Shift> onEdit;
   final ValueChanged<Shift> onDelete;
 
   const ShiftTimeline({
     super.key,
     required this.shifts,
+    this.dayStartMin,
     this.avatars = const {},
     required this.onEdit,
     required this.onDelete,
   });
-
-  /// Escala de la noche: de las 16:00 a las 04:00 del día siguiente.
-  static const int _axisStart = Schedule.openHour * 60;
-  static const int _axisEnd = 28 * 60;
-  static const int _totalMinutes = _axisEnd - _axisStart;
 
   static const double _avatarSize = 30;
   static const double _avatarGap = 4;
@@ -40,9 +44,29 @@ class ShiftTimeline extends StatelessWidget {
   static const double _labelGap = 2;
   static const double _rowGap = 10;
 
-  /// Minutos del eje: lo anterior a las 16:00 pertenece a la madrugada.
-  int _axisMinute(int minutes) =>
-      minutes < _axisStart ? minutes + 24 * 60 : minutes;
+  /// Inicio del eje: la entrada más temprana del día o, si no se conoce, la
+  /// primera entrada de esta planta. Las horas de madrugada se ordenan después
+  /// de las de la tarde/noche mediante [serviceAxisMinute].
+  int _axisStart() {
+    if (dayStartMin != null) return serviceAxisMinute(dayStartMin!);
+    int? earliest;
+    for (final shift in shifts) {
+      final axis = serviceAxisMinute(shift.startMin);
+      if (earliest == null || axis < earliest) earliest = axis;
+    }
+    return earliest ?? Schedule.openHour * 60;
+  }
+
+  /// Fin del eje: al menos las 04:00 del día siguiente, ampliado si algún
+  /// turno termina más tarde.
+  int _axisEnd(int axisStart) {
+    var latest = 28 * 60;
+    for (final shift in shifts) {
+      final axis = serviceAxisMinute(shift.endMin);
+      if (axis > latest) latest = axis;
+    }
+    return math.max(axisStart + 60, latest);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,9 +76,14 @@ class ShiftTimeline extends StatelessWidget {
     }
     final rows = groups.entries.toList()
       ..sort((a, b) {
-        final byStart = _axisMinute(a.key.$1) - _axisMinute(b.key.$1);
+        final byStart =
+            serviceAxisMinute(a.key.$1) - serviceAxisMinute(b.key.$1);
         return byStart != 0 ? byStart : a.key.$2 - b.key.$2;
       });
+
+    final axisStart = _axisStart();
+    final axisEnd = _axisEnd(axisStart);
+    final totalMinutes = axisEnd - axisStart;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -64,10 +93,10 @@ class ShiftTimeline extends StatelessWidget {
 
         double xOf(int minutes) {
           final m = math.min(
-            _axisEnd,
-            math.max(_axisStart, _axisMinute(minutes)),
+            axisEnd,
+            math.max(axisStart, serviceAxisMinute(minutes)),
           );
-          return (m - _axisStart) / _totalMinutes * width;
+          return (m - axisStart) / totalMinutes * width;
         }
 
         return Column(

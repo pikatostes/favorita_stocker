@@ -356,7 +356,7 @@ montar cajas según ella.
   capacidad del carro = **mcm** de esos N; el coste de una caja = `carro / N`.
   Reparto en viajes por **first-fit decreasing**.
 
-### Turnos (`shifts.dart`, `ShiftGenerator.generateMonth`)
+### Turnos (`shifts.dart`, `ShiftGenerator`)
 - La estructura del mes la define **`ShiftPlanConfig`**, que se edita en la card
   previa a generar (`screens/turnos/schedule/plan_config_dialog.dart`, abierta
   desde Inicio y Horario). La card tiene su propio botón «Generar horario»; la
@@ -415,6 +415,18 @@ montar cajas según ella.
 - Regenerar un mes **sustituye** todos sus turnos (incluidos cambios manuales);
   la card avisa antes de confirmar. Publicar pasa los borradores a `publicado`;
   confirmar es por turno.
+- **Generar día** (`ShiftGenerator.generateDay`) reutiliza la lógica diaria y
+  sustituye solo los turnos de esa fecha con la RPC `replace_day_shifts`. Ignora
+  `weekdays` porque la fecha se elige explícitamente; el botón vive en el panel
+  del día y solo aparece para administradores en días abiertos.
+- **Excepciones abiertas**: si `SpecialDay.open = true`, toda la plantilla
+  disponible puede trabajar ese día sin mirar `AppUser.workingDays`. Los cierres
+  siguen impidiendo generar.
+- **Inicio del turno del día** (`DayShiftStart`): la hora de entrada más
+  temprana se calcula desde los turnos reales, así que refleja tanto la
+  generación automática como las ediciones manuales. `DayStartLine` muestra esa
+  hora junto a las personas que entran a ella y `ShiftTimeline` empieza su eje
+  en ese minuto (`serviceAxisMinute`, corte al mediodía).
 
 ### Retención
 `purgeOld()` (llamado en `main`) borra consumo/noches/excepciones/turnos

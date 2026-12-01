@@ -6,8 +6,8 @@ import 'package:stock_bar/models.dart';
 import 'package:stock_bar/screens/turnos/schedule/schedule_view.dart';
 import 'package:stock_bar/shifts.dart';
 
-ScheduleData _data() => ScheduleData(
-      shifts: const [],
+ScheduleData _data({List<Shift> shifts = const []}) => ScheduleData(
+      shifts: shifts,
       users: const [
         AppUser(
           id: 1,
@@ -20,15 +20,34 @@ ScheduleData _data() => ScheduleData(
       special: const <String, SpecialDay>{},
     );
 
+Shift _shift({
+  int userId = 1,
+  String userName = 'Ana',
+  int startMin = 17 * 60,
+  int endMin = 21 * 60,
+}) =>
+    Shift(
+      date: '2026-10-09',
+      userId: userId,
+      userName: userName,
+      position: JobPosition.camarero,
+      positionName: 'Camarero',
+      floor: Floor.plantaBaja,
+      startMin: startMin,
+      endMin: endMin,
+      breakMin: 0,
+    );
+
 Widget _view({
   required bool isAdmin,
   required VoidCallback onGenerateDay,
   DateTime? selected,
+  List<Shift> shifts = const [],
 }) =>
     MaterialApp(
       home: Scaffold(
         body: ScheduleView(
-          data: _data(),
+          data: _data(shifts: shifts),
           isAdmin: isAdmin,
           month: DateTime(2026, 10),
           selected: selected ?? DateTime(2026, 10, 9),
@@ -85,5 +104,29 @@ void main() {
     );
 
     expect(find.byKey(const ValueKey('generate-day')), findsNothing);
+  });
+
+  testWidgets('muestra la entrada más temprana y quién entra', (tester) async {
+    await tester.pumpWidget(
+      _view(
+        isAdmin: true,
+        onGenerateDay: () {},
+        shifts: [
+          _shift(userId: 1, userName: 'Ana', startMin: 18 * 60),
+          _shift(
+            userId: 2,
+            userName: 'Luis',
+            startMin: 21 * 60,
+            endMin: 4 * 60,
+          ),
+        ],
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('day-start-line')), findsOneWidget);
+    expect(
+      find.text('Entrada más temprana 18:00 · Ana'),
+      findsOneWidget,
+    );
   });
 }
