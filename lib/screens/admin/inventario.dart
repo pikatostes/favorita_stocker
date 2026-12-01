@@ -13,8 +13,8 @@ import '../../widgets/quantity_stepper.dart';
 ///
 /// La base de datos guarda unidades sueltas; la tarjeta de cada producto las
 /// convierte en cajas completas más las unidades que sobran. El administrador
-/// puede subir o bajar el stock con los botones de cada fila o abriendo el
-/// diálogo de ajuste (útil para movimientos grandes).
+/// ajusta el stock tocando el resumen con el lápiz, que abre el diálogo de
+/// ajuste tanto en productos sueltos como en las variantes de un grupo.
 ///
 /// Un selector alterna entre el stock general del local y el de la terraza: la
 /// lista de la planta Terraza descuenta del suyo automáticamente.
@@ -41,9 +41,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
           productSubtitle: (product) => product.isBottle
               ? 'Botella · se cuenta por unidades'
               : '${product.crateName} · ${product.unitsPerBox} uds/caja',
-          trailingBuilder: (_, product, inOverlay) => _StockTrail(
+          trailingBuilder: (_, product, __) => _StockTrail(
             product: product,
-            compact: inOverlay,
             terrace: _terrace,
           ),
           groupTrailingBuilder: (context, entry) =>
@@ -83,7 +82,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
           Text(
             '${products.length} productos · '
             '${_terrace ? 'stock de terraza' : 'stock general'} · '
-            'toca el stock para ajustarlo',
+            'toca el lápiz para ajustar el stock',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -170,20 +169,20 @@ class _StockSummary extends StatelessWidget {
   }
 }
 
-/// Control para subir o bajar el stock de un producto.
+/// Control de stock de un producto en el inventario.
 ///
-/// En la lista principal muestra «− resumen +» para mover una unidad por toque;
-/// en la tarjeta de variantes se compacta a un resumen que abre el diálogo.
+/// Muestra el resumen (cajas y sueltas, o botellas) junto a un lápiz que abre
+/// el diálogo de ajuste. Se usa tanto en la lista principal como en la tarjeta
+/// de variantes, de modo que un producto con una sola variante se comporta
+/// igual que las variantes de un grupo.
 class _StockTrail extends StatefulWidget {
   final Product product;
-  final bool compact;
 
   /// `true` para mover y mostrar el stock de la terraza.
   final bool terrace;
 
   const _StockTrail({
     required this.product,
-    this.compact = false,
     this.terrace = false,
   });
 
@@ -254,26 +253,11 @@ class _StockTrailState extends State<_StockTrail> {
     await _apply(delta);
   }
 
-  Widget _iconButton({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback? onPressed,
-  }) =>
-      IconButton(
-        tooltip: tooltip,
-        onPressed: _busy ? null : onPressed,
-        icon: Icon(icon, size: 19),
-        visualDensity: VisualDensity.compact,
-        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-        padding: EdgeInsets.zero,
-      );
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final suffix = widget.terrace ? ' de terraza' : '';
-    final what = widget.product.isBottle ? 'una botella' : 'una unidad';
-    final summary = Tooltip(
+    return Tooltip(
       message: 'Ajustar stock$suffix',
       child: InkWell(
         onTap: _enabled ? _openDialog : null,
@@ -291,37 +275,16 @@ class _StockTrailState extends State<_StockTrail> {
                 loose: _stock % _unitsPerBox,
                 bottles: widget.product.isBottle,
               ),
-              if (widget.compact) ...[
-                const SizedBox(width: AppSpacing.xxs),
-                Icon(
-                  Icons.edit_outlined,
-                  size: 15,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ],
+              const SizedBox(width: AppSpacing.xxs),
+              Icon(
+                Icons.edit_outlined,
+                size: 15,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),
       ),
-    );
-
-    if (widget.compact) return summary;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _iconButton(
-          icon: Icons.remove,
-          tooltip: 'Quitar $what$suffix',
-          onPressed: _stock > 0 ? () => _apply(-1) : null,
-        ),
-        summary,
-        _iconButton(
-          icon: Icons.add,
-          tooltip: 'Añadir $what$suffix',
-          onPressed: () => _apply(1),
-        ),
-      ],
     );
   }
 }
