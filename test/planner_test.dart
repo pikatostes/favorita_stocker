@@ -79,17 +79,88 @@ void main() {
       expect(plan.crates.every((c) => c.lines.single.qty == 24), isTrue);
     });
 
-    test('tipos de caja distintos no se mezclan', () {
-      final cola = _product(1, unitsPerBox: 24, crateName: 'Cola');
-      final agua =
-          _product(2, unitsPerBox: 20, size: 2, format: 3, crateName: 'Agua');
+    test('rellena una caja incompleta con botellines compatibles', () {
+      final cerveza = _product(
+        1,
+        unitsPerBox: 24,
+        size: 1,
+        height: 1,
+        format: 2,
+        crateName: 'Cerveza',
+      );
+      final cola = _product(
+        2,
+        unitsPerBox: 24,
+        size: 1,
+        height: 0.5,
+        format: 1,
+        crateName: 'Cola',
+      );
+
+      // La caja de cerveza (16) se completa con los 8 botellines de cola.
+      final plan = Planner.build([cerveza, cola], {1: 16, 2: 8});
+
+      expect(plan.crates, hasLength(1));
+      final crate = plan.crates.single;
+      expect(crate.name, 'Cerveza');
+      expect(crate.filled, 24);
+      expect(crate.lines, hasLength(2));
+      expect(crate.lines.map((l) => l.product.id).toSet(), {1, 2});
+    });
+
+    test('un botellín cabe en una caja de tamaño mayor', () {
+      final cola = _product(
+        1,
+        unitsPerBox: 24,
+        size: 1,
+        height: 1,
+        crateName: 'Cola',
+      );
+      final agua = _product(
+        2,
+        unitsPerBox: 20,
+        size: 2,
+        height: 1,
+        format: 3,
+        crateName: 'Agua',
+      );
 
       final plan = Planner.build([cola, agua], {1: 10, 2: 10});
 
-      expect(plan.crates.length, 2);
-      expect(plan.crates.map((c) => c.name).toSet(), {'Cola', 'Agua'});
-      expect(plan.crates.every((c) => c.lines.length == 1), isTrue);
-      expect(plan.crates.every((c) => c.filled == 10), isTrue);
+      // La caja de agua (tamaño 2) absorbe los botellines de cola (tamaño 1).
+      expect(plan.crates, hasLength(1));
+      final crate = plan.crates.single;
+      expect(crate.name, 'Agua');
+      expect(crate.filled, 20);
+      expect(crate.lines, hasLength(2));
+    });
+
+    test('un botellín no entra en una caja de tamaño menor', () {
+      final cola = _product(
+        1,
+        unitsPerBox: 24,
+        size: 1,
+        height: 1,
+        crateName: 'Cola',
+      );
+      final agua = _product(
+        2,
+        unitsPerBox: 20,
+        size: 2,
+        height: 1,
+        format: 3,
+        crateName: 'Agua',
+      );
+
+      final plan = Planner.build([cola, agua], {1: 20, 2: 12});
+
+      // Las botellas de tamaño 2 nunca se meten en cajas de tamaño 1.
+      final colaCrates = plan.crates.where((c) => c.name == 'Cola');
+      expect(
+        colaCrates.every((c) => c.lines.every((l) => l.product.id == 1)),
+        isTrue,
+      );
+      expect(plan.crates.any((c) => c.name == 'Agua'), isTrue);
     });
 
     test('reparte las cajas en viajes según la capacidad del carro', () {

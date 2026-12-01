@@ -350,8 +350,12 @@ montar cajas según ella.
   ni viajes. `Predictor.calculate` también las excluye de la previsión.
 - 0) **Cajas dedicadas** (un solo producto): las pedidas en `fullBoxes` y, si
   `preferFull`, las que salen de dividir por `unitsPerBox`.
-- 1) El resto se **mezcla** solo entre productos con igual `size|height|width|format|unitsPerBox`,
-  mínimo de cajas posible.
+- 1) El resto se **mezcla** rellenando primero los huecos de las cajas ya
+  abiertas. Un botellín cabe en cualquier caja de su mismo `size` o mayor, así
+  que una caja de cerveza a medio llenar se completa con refrescos u otras
+  bebidas compatibles. Las cajas se procesan de mayor a menor tamaño para que
+  los botellines pequeños aprovechen los huecos de las grandes; si no caben, se
+  abre una caja nueva del tipo del producto.
 - 2) Cada tipo de caja ocupa `1/N` del carro (N = `tripCapacity` de ese tipo). La
   capacidad del carro = **mcm** de esos N; el coste de una caja = `carro / N`.
   Reparto en viajes por **first-fit decreasing**.
@@ -627,7 +631,7 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 |---|---|
 | `models_test.dart` | Defaults, validación, `fromRow`, `boxInfo`, cajas del stock general y de terraza, máximo por planta de la lista (`stockForFloor`/`maxUnitsForFloor`), botellas de alcohol, `Forecast.boxes`, `SpecialDay`. |
 | `inventario_test.dart` | Stock en cajas completas + unidades sueltas, agrupación de variantes y `SpecialDay` boolean/entero. |
-| `planner_test.dart` | Cajas dedicadas/mezcladas, tipos distintos, reparto en viajes y exclusión de botellas. |
+| `planner_test.dart` | Cajas dedicadas/mezcladas, relleno de huecos con botellines compatibles (mismo tamaño o mayor), reparto en viajes y exclusión de botellas. |
 | `schedule_test.dart` | Formato, `serviceDay`, apertura y excepciones, `nextOpen`, retención. |
 | `shifts_test.dart` | Duración, descansos, reparto por planta, equidad, cierres, notas, plantas, `ShiftPlanConfig` y generación configurable. |
 | `plan_config_dialog_test.dart` | Card de configuración: valores por defecto, vista previa, días, mínimos, turnos completos y aviso de borrado. |
