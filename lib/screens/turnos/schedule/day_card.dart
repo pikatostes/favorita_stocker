@@ -21,6 +21,7 @@ class DayCard extends StatelessWidget {
   final Map<int, String?> avatars;
   final bool isAdmin;
   final VoidCallback? onGenerateDay;
+  final VoidCallback? onPublishDay;
   final ValueChanged<Shift> onEdit;
   final ValueChanged<Shift> onDelete;
   final Future<void> Function(List<Shift> shifts) onAddShifts;
@@ -33,6 +34,7 @@ class DayCard extends StatelessWidget {
     required this.avatars,
     required this.isAdmin,
     this.onGenerateDay,
+    this.onPublishDay,
     required this.onEdit,
     required this.onDelete,
     required this.onAddShifts,
@@ -103,6 +105,8 @@ class DayCard extends StatelessWidget {
     final theme = Theme.of(context);
     final total =
         shifts.fold<int>(0, (sum, shift) => sum + shift.workedMinutes);
+    final drafts =
+        shifts.where((shift) => shift.status == ShiftStatus.draft).length;
     final dayStart = DayShiftStart.fromShifts(shifts);
     final byFloor = <Floor, List<Shift>>{};
     for (final shift in shifts) {
@@ -139,11 +143,22 @@ class DayCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     DayStartLine(start: dayStart),
                   ],
-                  if (onGenerateDay != null) ...[
+                  if (onGenerateDay != null || onPublishDay != null) ...[
                     const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: GenerateDayButton(onPressed: onGenerateDay!),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (onGenerateDay != null)
+                          GenerateDayButton(onPressed: onGenerateDay!),
+                        if (onPublishDay != null)
+                          OutlinedButton.icon(
+                            key: const ValueKey('publish-day'),
+                            onPressed: drafts == 0 ? null : onPublishDay,
+                            icon: const Icon(Icons.publish, size: 18),
+                            label: const Text('Publicar día'),
+                          ),
+                      ],
                     ),
                   ],
                   const Divider(height: 16),

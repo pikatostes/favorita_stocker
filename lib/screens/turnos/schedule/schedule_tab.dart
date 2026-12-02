@@ -227,7 +227,26 @@ class _ScheduleTabState extends State<ScheduleTab> {
       return;
     }
     if (!mounted) return;
-    showAppSnack(context, 'Turnos publicados.');
+    showAppSnack(context, 'Turnos del mes publicados.');
+  }
+
+  /// Publica solo los borradores del día seleccionado. El botón solo está
+  /// activo cuando ese día tiene algún turno en borrador.
+  Future<void> _publishDay() async {
+    if (!widget.isAdmin) return;
+    final day = _selected;
+    try {
+      await Db.i.publishDay(day);
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'No se pudo publicar el día: ${describeDbError(error)}',
+      );
+      return;
+    }
+    if (!mounted) return;
+    showAppSnack(context, 'Turnos del ${formatLongDate(day)} publicados.');
   }
 
   /// Tocar un turno: el admin lo edita; el empleado confirma el suyo.
@@ -360,6 +379,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
             onGenerate: _generate,
             onGenerateDay: _generateDay,
             onPublish: _publish,
+            onPublishDay: _publishDay,
             onEditShift: _onShiftTap,
             onDeleteShift: _onShiftLongPress,
             onCreateShifts: _createShifts,

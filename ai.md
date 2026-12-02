@@ -317,7 +317,8 @@ tabla puente N:M `task_assignment`.
   destinatario exista y que cada persona asignada tenga ese puesto; sustituye
   las asignaciones de forma atómica. `set_task_status` permite a las personas
   asignadas marcar avance.
-- `replace_month_shifts`, `publish_month`, `confirm_my_shift`: turnos.
+- `replace_month_shifts`, `publish_month`, `publish_day`, `confirm_my_shift`:
+  turnos. `publish_day` publica solo los borradores de una fecha concreta.
 - `update_own_profile`, `mark_password_changed`, `set_own_avatar`: perfil
   propio. `set_own_avatar` valida que la ruta empiece por `auth.uid()`.
 - `reset_sequences`, `purge_old_data`: solo `service_role` (importación y
@@ -443,8 +444,9 @@ montar cajas según ella.
   por componentes, no con `Duration(days: 1)`, para no perder el último día en
   los cambios de hora oficial.
 - Regenerar un mes **sustituye** todos sus turnos (incluidos cambios manuales);
-  la card avisa antes de confirmar. Publicar pasa los borradores a `publicado`;
-  confirmar es por turno.
+  la card avisa antes de confirmar. Publicar pasa los borradores a `publicado`
+  y puede hacerse para todo el mes o solo para el día seleccionado; confirmar es
+  por turno.
 - **Generar día** (`ShiftGenerator.generateDay`) reutiliza la lógica diaria y
   sustituye solo los turnos de esa fecha con la RPC `replace_day_shifts`. Ignora
   `weekdays` porque la fecha se elige explícitamente; el botón vive en el panel
@@ -561,7 +563,8 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   `employeeUserSummary`.
   - **Horario** (`screens/turnos/schedule/`): `schedule_tab.dart` mantiene el
     mes/día, la carga (`ScheduleRepository.loadMonth`) y las acciones
-    (generar, publicar, editar/borrar turno, confirmar el propio);
+    (generar, publicar mes, publicar día, editar/borrar turno, confirmar el
+    propio);
     `schedule_view.dart` compone el calendario y la línea temporal sin estado
     ni acceso a BD. `ScheduleData.byDate` agrupa los turnos por fecha una sola
     vez al cargar, así que cambiar de día no vuelve a recorrer la lista.
@@ -578,6 +581,9 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
     confirmarlo y no puede editar los de nadie. En tablet y escritorio el
     horario usa dos columnas independientes (calendario a la izquierda y turnos
     del día a la derecha); en móvil se apila en una sola columna.
+    En la cabecera del día, junto a **Generar día**, el administrador tiene
+    **Publicar día**: publica solo los borradores de esa fecha y se desactiva
+    cuando no quedan borradores.
     El administrador tiene dos acciones por planta: **Nueva franja**
     (`new_slot_dialog.dart`) elige horas y exige al menos una persona, y
     **Añadir personas** (`add_people_dialog.dart`) elige una franja existente y

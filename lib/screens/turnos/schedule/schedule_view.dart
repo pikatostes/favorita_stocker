@@ -25,6 +25,7 @@ class ScheduleView extends StatelessWidget {
   final VoidCallback onGenerate;
   final VoidCallback onGenerateDay;
   final VoidCallback onPublish;
+  final VoidCallback onPublishDay;
   final ValueChanged<Shift> onEditShift;
   final ValueChanged<Shift> onDeleteShift;
   final Future<void> Function(List<Shift> shifts) onCreateShifts;
@@ -41,6 +42,7 @@ class ScheduleView extends StatelessWidget {
     required this.onGenerate,
     required this.onGenerateDay,
     required this.onPublish,
+    required this.onPublishDay,
     required this.onEditShift,
     required this.onDeleteShift,
     required this.onCreateShifts,
@@ -145,6 +147,7 @@ class ScheduleView extends StatelessWidget {
         avatars: AppUser.avatarPaths(data.users),
         isAdmin: isAdmin,
         onGenerateDay: canGenerate ? onGenerateDay : null,
+        onPublishDay: isAdmin ? onPublishDay : null,
         onEdit: onEditShift,
         onDelete: onDeleteShift,
         onAddShifts: onCreateShifts,
@@ -212,7 +215,7 @@ class ScheduleView extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: data.shifts.isEmpty ? null : onPublish,
                     icon: const Icon(Icons.publish),
-                    label: const Text('Publicar'),
+                    label: const Text('Publicar mes'),
                   ),
                 ],
                 TextButton.icon(

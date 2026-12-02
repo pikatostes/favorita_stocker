@@ -1346,6 +1346,16 @@ class Db {
     _changed(const {'shift'});
   }
 
+  /// Pasa a publicado solo los borradores del día indicado.
+  Future<void> publishDay(DateTime day) async {
+    try {
+      await _client.rpc('publish_day', params: {'p_date': Schedule.fmt(day)});
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+    _changed(const {'shift'});
+  }
+
   Future<void> confirmShift(int id) async {
     try {
       await _client.rpc('confirm_my_shift', params: {'p_shift_id': id});

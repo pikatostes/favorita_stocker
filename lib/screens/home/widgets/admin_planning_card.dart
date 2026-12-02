@@ -87,7 +87,7 @@ class AdminPlanningCard extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: working || counts.drafts == 0 ? null : onPublish,
               icon: const Icon(Icons.publish, size: 18),
-              label: const Text('Publicar'),
+              label: const Text('Publicar mes'),
             ),
           ],
         ),
