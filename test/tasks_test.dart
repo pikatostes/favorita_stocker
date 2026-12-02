@@ -106,6 +106,35 @@ void main() {
     );
   });
 
+  test('una tarea se programa por rutina o por fecha límite', () {
+    final today = DateTime(2026, 12, 2); // miércoles
+    BarTask task({
+      bool routine = false,
+      Set<int> days = const {},
+      String? dueDate,
+    }) =>
+        BarTask(
+          title: 'Tarea',
+          role: JobPosition.barMaintainer,
+          isRoutine: routine,
+          routineDays: days,
+          dueDate: dueDate,
+          createdAt: today,
+        );
+
+    final routineToday = task(routine: true, days: {3});
+    final routineOtherDay = task(routine: true, days: {1, 5});
+    final dueToday = task(dueDate: '2026-12-02');
+    final dueTomorrow = task(dueDate: '2026-12-03');
+
+    expect(routineToday.isRoutineOn(today), isTrue);
+    expect(routineToday.isScheduledFor(today), isTrue);
+    expect(routineOtherDay.isScheduledFor(today), isFalse);
+    expect(dueToday.isDueOn(today), isTrue);
+    expect(dueToday.isScheduledFor(today), isTrue);
+    expect(dueTomorrow.isScheduledFor(today), isFalse);
+  });
+
   test('una tarea necesita título, personas y día si es rutinaria', () {
     final base = BarTask(
       title: 'Limpiar tiradores',

@@ -17,7 +17,9 @@ import 'home_content.dart';
 /// composición visual vive en [HomeContent] y cada tarjeta en su propio
 /// archivo, dentro de `screens/home/widgets/`.
 class HomeDashboard extends StatefulWidget {
-  const HomeDashboard({super.key});
+  final VoidCallback? onOpenTasks;
+
+  const HomeDashboard({super.key, this.onOpenTasks});
 
   @override
   State<HomeDashboard> createState() => _HomeDashboardState();
@@ -184,6 +186,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             onGenerate: () => _generateMonth(data),
             onPublish: () => _publishMonth(data),
             onOpenPlan: _openNightPlan,
+            onOpenTasks: widget.onOpenTasks,
           ),
         );
       },

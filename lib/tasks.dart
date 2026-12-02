@@ -1,4 +1,5 @@
 import 'formats.dart';
+import 'schedule.dart';
 import 'shifts.dart';
 
 /// Letras de los días de la semana en el orden del local: L M X J V S D.
@@ -155,6 +156,16 @@ class BarTask {
 
   String? get dueDateLabel =>
       dueDate == null ? null : formatShortDateIso(dueDate!);
+
+  /// La rutina está programada para el día indicado (1 = lunes … 7 = domingo).
+  bool isRoutineOn(DateTime day) =>
+      isRoutine && routineDays.contains(day.weekday);
+
+  /// La fecha límite cae en el día indicado.
+  bool isDueOn(DateTime day) => dueDate == Schedule.fmt(day);
+
+  /// Aparece en el resumen del día: por rutina o por fecha límite.
+  bool isScheduledFor(DateTime day) => isRoutineOn(day) || isDueOn(day);
 
   bool isOverdue(DateTime now) {
     if (status.isDone || dueDate == null) return false;

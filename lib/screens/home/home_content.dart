@@ -9,6 +9,7 @@ import 'widgets/admin_tonight_card.dart';
 import 'widgets/employee_tonight_card.dart';
 import 'widgets/home_header.dart';
 import 'widgets/incidents_card.dart';
+import 'widgets/maintainer_tasks_card.dart';
 import 'widgets/maintenance_list_card.dart';
 import 'widgets/my_day_card.dart';
 
@@ -25,6 +26,7 @@ class HomeContent extends StatelessWidget {
   final VoidCallback onGenerate;
   final VoidCallback onPublish;
   final ValueChanged<NightListSummary> onOpenPlan;
+  final VoidCallback? onOpenTasks;
 
   const HomeContent({
     super.key,
@@ -34,6 +36,7 @@ class HomeContent extends StatelessWidget {
     required this.onGenerate,
     required this.onPublish,
     required this.onOpenPlan,
+    this.onOpenTasks,
   });
 
   @override
@@ -53,6 +56,8 @@ class HomeContent extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   HomeHeader(data: data, user: user),
+                  if (user?.isBarMaintainer == true)
+                    MaintainerTasksCard(onOpenTasks: onOpenTasks),
                   if (user?.isMaintenance == true) ...[
                     MaintenanceListCard(data: data, onOpen: onOpenPlan),
                     const SizedBox(height: AppSpacing.lg),

@@ -73,7 +73,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _pageFor(HomeTab tab) => switch (tab) {
-        HomeTab.start => const HomeDashboard(),
+        HomeTab.start => HomeDashboard(
+            onOpenTasks: () => _goTo(HomeTab.tasks),
+          ),
         HomeTab.list => const RegistroScreen(),
         HomeTab.shifts => const TurnosScreen(),
         HomeTab.tasks => const TasksScreen(),

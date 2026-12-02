@@ -536,7 +536,11 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   una tarjeta con la última lista guardada (`Db.latestNight()`): indica la
   fecha y la planta, resume productos/botellines y abre `PlanScreen` con los
   sueltos y las cajas completas reconstruidos. Es el sustituto provisional del
-  sistema de notificaciones.
+  sistema de notificaciones. Los bar_maintainers (`AppUser.isBarMaintainer`)
+  ven `MaintainerTasksCard`, que carga aparte el listado de tareas y muestra
+  las rutinarias del día y las que tienen fecha límite hoy, con su estado,
+  prioridad y personas asignadas; el botón «Ver tareas» cambia a la pestaña
+  Tareas.
 - **Recarga reactiva y caché**: `Db.i` guarda las lecturas en memoria
   (`data/read_cache.dart`). Cada consulta declara sus tablas de dependencia y
   solo se descarta cuando una de ellas cambia; así, volver a una pestaña o
@@ -676,7 +680,8 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `category_tabs_test.dart` | Widget: añadir/quitar categorías y alternar pantalla sin excepciones. |
 | `admin_tabs_test.dart` | Pestañas internas de Admin (Calendario, Productos, Inventario e Incidencias). |
 | `incidents_test.dart` | Lectura de incidencias, categorías, estados, autoría y validación. |
-| `tasks_test.dart` | Días de rutina, `BarTask.fromRow`, roles nuevos, validación y vencimiento. |
+| `tasks_test.dart` | Días de rutina, `BarTask.fromRow`, roles nuevos, programación por día, validación y vencimiento. |
+| `maintainer_tasks_card_test.dart` | Widget: tareas rutinarias y con fecha de hoy en Inicio, y acceso a Tareas. |
 | `confirmar_lista_test.dart` | Widget: resumen del pedido y resultado de confirmar/volver. |
 | `home_cards_test.dart` | Tarjetas de Inicio, `QuantityStepper` (áreas táctiles y bloqueo del incremento sin stock). |
 | `home_data_test.dart` | `NightListSummary.fromConsumption` y contadores `HomeData.shiftCounts`. |
