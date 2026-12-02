@@ -24,6 +24,12 @@ enum HomeTab {
     selectedIcon: Icons.groups,
     group: AppNavGroup.operation,
   ),
+  tasks(
+    'Tareas',
+    Icons.checklist_outlined,
+    selectedIcon: Icons.checklist_rounded,
+    group: AppNavGroup.operation,
+  ),
   admin(
     'Admin',
     Icons.admin_panel_settings_outlined,

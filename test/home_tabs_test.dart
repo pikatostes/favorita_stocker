@@ -13,6 +13,7 @@ void main() {
         HomeTab.start,
         HomeTab.list,
         HomeTab.shifts,
+        HomeTab.tasks,
         HomeTab.account,
       ],
     );
@@ -28,8 +29,15 @@ void main() {
     expect(tabs, HomeTab.values);
     expect(
       tabs.map((tab) => tab.label),
-      ['Inicio', 'Lista', 'Turnos', 'Admin', 'Cuenta'],
+      ['Inicio', 'Lista', 'Turnos', 'Tareas', 'Admin', 'Cuenta'],
     );
+  });
+
+  test('los bar_maintainer ven Tareas pero no Admin', () {
+    final tabs = visibleHomeTabs(UserRole.barMaintainer);
+
+    expect(tabs, contains(HomeTab.tasks));
+    expect(tabs, isNot(contains(HomeTab.admin)));
   });
 
   group('navegación adaptativa por ancho', () {

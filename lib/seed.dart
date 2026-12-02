@@ -223,9 +223,9 @@ final List<Product> initialProducts = [
 
 /// Puestos y plantas iniciales del local.
 ///
-/// El catálogo de puestos es fijo (`camarero` y `manteni`) y las plantas son
-/// `planta_baja`, `karaoke` y `terraza`. Cada usuario guarda su planta habitual
-/// y su puesto habitual por separado.
+/// El catálogo de puestos es fijo (`camarero`, `manteni` y `bar_maintainer`) y
+/// las plantas son `planta_baja`, `karaoke` y `terraza`. Cada usuario guarda su
+/// planta habitual y su puesto habitual por separado.
 const List<JobPosition> initialPositions = JobPosition.values;
 
 /// Usuarios iniciales: nombre, apellidos, email, planta habitual, puesto

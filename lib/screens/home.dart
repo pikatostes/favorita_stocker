@@ -9,6 +9,7 @@ import 'cuenta.dart';
 import 'home/home_dashboard.dart';
 import 'home/home_tabs.dart';
 import 'registro.dart';
+import 'tasks.dart';
 import 'turnos.dart';
 
 // La configuración de pestañas se mantiene exportada para que el resto de la
@@ -75,6 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
         HomeTab.start => const HomeDashboard(),
         HomeTab.list => const RegistroScreen(),
         HomeTab.shifts => const TurnosScreen(),
+        HomeTab.tasks => const TasksScreen(),
         HomeTab.admin => const AdminScreen(),
         HomeTab.account => const CuentaScreen(),
       };

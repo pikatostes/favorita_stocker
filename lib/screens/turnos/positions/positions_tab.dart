@@ -6,9 +6,9 @@ import '../../../widgets/shift_ui.dart';
 
 /// Pestaña Puestos: catálogo fijo de puestos y plantas del local.
 ///
-/// Los puestos no se crean ni se borran desde la app: solo existen `camarero`
-/// y `manteni`. La planta habitual de cada persona se elige en su ficha de
-/// usuario y el puesto del turno se puede cambiar al editarlo.
+/// Los puestos no se crean ni se borran desde la app: existen `camarero`,
+/// `manteni` y `bar_maintainer`. La planta habitual de cada persona se elige en
+/// su ficha de usuario y el puesto del turno se puede cambiar al editarlo.
 class PositionsTab extends StatelessWidget {
   const PositionsTab({super.key});
 
@@ -17,11 +17,13 @@ class PositionsTab extends StatelessWidget {
         JobPosition.camarero => 'Atiende las mesas y el servicio de barra.',
         JobPosition.manteni =>
           'Tareas de mantenimiento. Siempre se asigna a planta baja.',
+        JobPosition.barMaintainer => 'Organiza y mantiene las tareas del bar.',
       };
 
   static IconData _positionIcon(JobPosition position) => switch (position) {
         JobPosition.camarero => Icons.restaurant_outlined,
         JobPosition.manteni => Icons.build_outlined,
+        JobPosition.barMaintainer => Icons.assignment_ind_outlined,
       };
 
   static String _floorDescription(Floor floor) => switch (floor) {

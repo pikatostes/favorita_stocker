@@ -7,6 +7,7 @@ import 'incidents.dart';
 import 'models.dart';
 import 'schedule.dart';
 import 'shifts.dart';
+import 'tasks.dart';
 
 /// Convierte un error de la capa de datos en un texto para la UI.
 ///
@@ -120,6 +121,8 @@ class Db {
     'profiles',
     'shift',
     'incident',
+    'tasks',
+    'task_assignment',
   ];
 
   /// Se suscribe a los cambios de las tablas que alimentan la UI.
@@ -713,6 +716,100 @@ class Db {
   }
 
   // ---------------------------------------------------------------------------
+  // Tareas
+  // ---------------------------------------------------------------------------
+
+  /// Tareas del local con sus personas asignadas.
+  ///
+  /// Todo el equipo puede leerlas; la pantalla decide si un empleado ve solo
+  /// las suyas. Las tareas y sus asignaciones se cargan en paralelo y se unen
+  /// por `task_id`.
+  Future<List<BarTask>> tasks() => _cached(
+        key: 'tasks',
+        tables: const {'tasks', 'task_assignment', 'profiles', 'job_position'},
+        load: () async {
+          final tasksFuture = _client
+              .from('task_view')
+              .select()
+              .order('created_at', ascending: false);
+          final assignmentsFuture = _client
+              .from('task_assignment_view')
+              .select()
+              .order('user_name')
+              .order('user_surname');
+
+          final rows = await tasksFuture;
+          final assignmentRows = await assignmentsFuture;
+          final byTask = <int, List<TaskAssignee>>{};
+          for (final row in assignmentRows) {
+            final taskId = row['task_id'] as int;
+            byTask.putIfAbsent(taskId, () => []).add(
+                  TaskAssignee.fromRow(Map<String, Object?>.from(row)),
+                );
+          }
+          return [
+            for (final row in rows)
+              BarTask.fromRow(
+                Map<String, Object?>.from(row),
+                assignees: byTask[row['id'] as int] ?? const [],
+              ),
+          ];
+        },
+      );
+
+  /// Crea una tarea ([BarTask.id] nulo) o actualiza la existente.
+  ///
+  /// La RPC fija el creador, valida que quien escribe sea administrador o
+  /// bar_maintainer y que las personas asignadas tengan el rol destinatario.
+  /// Devuelve el id guardado.
+  Future<int> saveTask(BarTask task) async {
+    final error = task.validationError;
+    if (error != null) throw ArgumentError.value(task, 'task', error);
+    try {
+      final id = await _client.rpc('save_task', params: {
+        'p_id': task.id,
+        'p_title': task.title.trim(),
+        'p_details': task.details.trim(),
+        'p_is_routine': task.isRoutine,
+        'p_routine_days': formatRoutineDays(task.routineDays),
+        'p_role_key': task.role.db,
+        'p_priority': task.priority.db,
+        'p_status': task.status.db,
+        'p_due_date': task.dueDate,
+        'p_user_ids': task.assignedUserIds,
+      });
+      _changed(const {'tasks', 'task_assignment'});
+      return (id as num).toInt();
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+  }
+
+  /// Cambia el estado de una tarea. Puede hacerlo quien la gestiona o
+  /// cualquiera de las personas asignadas.
+  Future<void> setTaskStatus(int id, TaskStatus status) async {
+    try {
+      await _client.rpc('set_task_status', params: {
+        'p_id': id,
+        'p_status': status.db,
+      });
+      _changed(const {'tasks'});
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+  }
+
+  /// Borra una tarea y sus asignaciones.
+  Future<void> deleteTask(int id) async {
+    try {
+      await _client.rpc('delete_task', params: {'p_id': id});
+      _changed(const {'tasks', 'task_assignment'});
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Turnos: puestos, usuarios y turnos
   // ---------------------------------------------------------------------------
 
@@ -736,8 +833,8 @@ class Db {
             final floor = (order[a.effectiveFloor.db] ?? 2)
                 .compareTo(order[b.effectiveFloor.db] ?? 2);
             if (floor != 0) return floor;
-            final position = (a.jobPosition?.db ?? '')
-                .compareTo(b.jobPosition?.db ?? '');
+            final position =
+                (a.jobPosition?.db ?? '').compareTo(b.jobPosition?.db ?? '');
             if (position != 0) return position;
             final name = a.name.compareTo(b.name);
             return name != 0 ? name : a.surname.compareTo(b.surname);

@@ -21,12 +21,16 @@ enum Floor {
       );
 }
 
-/// Puesto habitual de un empleado. El catálogo es fijo: solo existen camarero
-/// y manteni. Los usuarios con puesto `manteni` trabajan siempre en planta
+/// Puesto habitual de un empleado. El catálogo es fijo: camarero, manteni y
+/// bar_maintainer. Los usuarios con puesto `manteni` trabajan siempre en planta
 /// baja, independientemente de la planta que tengan configurada.
+///
+/// `bar_maintainer` es el rol encargado de las tareas del bar: puede crear y
+/// gestionar tareas además del administrador.
 enum JobPosition {
   camarero('camarero', 'Camarero'),
-  manteni('manteni', 'Manteni');
+  manteni('manteni', 'Manteni'),
+  barMaintainer('bar_maintainer', 'Bar maintainer');
 
   const JobPosition(this.db, this.label);
   final String db;
@@ -60,9 +64,13 @@ enum ShiftStatus {
 
 /// Rol de acceso a la aplicación. No confundir con [JobPosition], que es el
 /// puesto habitual de trabajo.
+///
+/// `bar_maintainer` no tiene permisos de administración general, pero puede
+/// crear y gestionar las tareas del local.
 enum UserRole {
   admin('admin', 'Administrador'),
-  employee('employee', 'Empleado');
+  employee('employee', 'Empleado'),
+  barMaintainer('bar_maintainer', 'Bar maintainer');
 
   final String db;
   final String label;
@@ -160,6 +168,15 @@ class AppUser {
 
   /// Puesto de mantenimiento. Manteni siempre se asigna a planta baja.
   bool get isMaintenance => jobPosition == JobPosition.manteni;
+
+  /// Bar maintainer es el encargado de crear y gestionar las tareas del local.
+  /// Vale tanto si se le ha dado el puesto como si tiene el rol de acceso.
+  bool get isBarMaintainer =>
+      jobPosition == JobPosition.barMaintainer ||
+      role == UserRole.barMaintainer;
+
+  /// Puede gestionar tareas: el administrador o un bar maintainer.
+  bool get canManageTasks => role == UserRole.admin || isBarMaintainer;
 
   /// Días de la semana (1 = lunes .. 7 = domingo) guardados como "5,6".
   /// Un valor vacío o nulo significa "cualquier día".

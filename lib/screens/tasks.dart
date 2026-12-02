@@ -1,0 +1,882 @@
+import 'package:flutter/material.dart';
+
+import '../app_design.dart';
+import '../auth_controller.dart';
+import '../db.dart';
+import '../formats.dart';
+import '../schedule.dart';
+import '../shifts.dart';
+import '../tasks.dart';
+import '../widgets/app_ui.dart';
+import '../widgets/user_avatar.dart';
+
+/// Pantalla de tareas del local.
+///
+/// El administrador y bar_maintainer ven todas las tareas y pueden crearlas,
+/// editarlas o borrarlas. El resto del equipo ve las que tiene asignadas y
+/// puede cambiar su estado.
+class TasksScreen extends StatefulWidget {
+  const TasksScreen({super.key});
+
+  @override
+  State<TasksScreen> createState() => _TasksScreenState();
+}
+
+typedef _TasksData = ({List<BarTask> tasks, List<AppUser> users});
+
+class _TasksScreenState extends State<TasksScreen> {
+  TaskStatus? _status;
+  JobPosition? _role;
+  late Future<_TasksData> _future = _load();
+  late final VoidCallback _stopWatching;
+
+  AppUser? get _currentUser => AuthController.i.user;
+  bool get _canManage => _currentUser?.canManageTasks == true;
+
+  Future<_TasksData> _load() async {
+    final tasksFuture = Db.i.tasks();
+    final usersFuture = Db.i.users();
+    final tasks = await tasksFuture;
+    final users = await usersFuture;
+    return (tasks: tasks, users: users);
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    setState(() {
+      _future = _load();
+    });
+  }
+
+  Future<void> _refresh() async {
+    Db.i.invalidateCache(const {'tasks', 'task_assignment'});
+    final future = _load();
+    setState(() {
+      _future = future;
+    });
+    await future;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _stopWatching = Db.i.watchTables(
+      const {'tasks', 'task_assignment', 'profiles', 'job_position'},
+      _reload,
+    );
+  }
+
+  @override
+  void dispose() {
+    _stopWatching();
+    super.dispose();
+  }
+
+  List<BarTask> _visibleTasks(List<BarTask> tasks) {
+    var visible = tasks;
+    if (!_canManage) {
+      final current = _currentUser;
+      visible = [
+        for (final task in visible)
+          if (task.isAssignedTo(current?.id)) task,
+      ];
+    }
+    if (_status != null) {
+      visible = [
+        for (final task in visible)
+          if (task.status == _status) task,
+      ];
+    }
+    if (_role != null) {
+      visible = [
+        for (final task in visible)
+          if (task.role == _role) task,
+      ];
+    }
+    return visible;
+  }
+
+  Future<void> _openForm(List<AppUser> users, [BarTask? task]) async {
+    final result = await showDialog<BarTask>(
+      context: context,
+      builder: (_) => _TaskDialog(task: task, users: users),
+    );
+    if (result == null || !mounted) return;
+    try {
+      await Db.i.saveTask(result);
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        task == null ? 'Tarea creada.' : 'Tarea actualizada.',
+        tone: AppTone.success,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, describeDbError(error), tone: AppTone.danger);
+    }
+  }
+
+  Future<void> _delete(BarTask task) async {
+    final id = task.id;
+    if (id == null) return;
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Borrar tarea',
+      message: '¿Quieres borrar «${task.title}»?',
+      confirmLabel: 'Borrar',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await Db.i.deleteTask(id);
+      if (!mounted) return;
+      showAppSnack(context, 'Tarea borrada.', tone: AppTone.success);
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, describeDbError(error), tone: AppTone.danger);
+    }
+  }
+
+  Future<void> _changeStatus(BarTask task, TaskStatus status) async {
+    final id = task.id;
+    if (id == null || task.status == status) return;
+    try {
+      await Db.i.setTaskStatus(id, status);
+      if (!mounted) return;
+      showAppSnack(context, 'Estado actualizado.', tone: AppTone.success);
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, describeDbError(error), tone: AppTone.danger);
+    }
+  }
+
+  Widget _filterField<T>({
+    required String label,
+    required T? value,
+    required List<DropdownMenuItem<T?>> items,
+    required ValueChanged<T?> onChanged,
+    required double width,
+  }) =>
+      SizedBox(
+        width: width,
+        child: DropdownButtonFormField<T?>(
+          initialValue: value,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: label),
+          items: items,
+          onChanged: (selected) => setState(() => onChanged(selected)),
+        ),
+      );
+
+  Widget _filters() => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.md,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _filterField<TaskStatus>(
+                label: 'Estado',
+                value: _status,
+                width: 190,
+                items: [
+                  const DropdownMenuItem<TaskStatus?>(
+                    value: null,
+                    child: Text('Todos los estados'),
+                  ),
+                  for (final status in TaskStatus.values)
+                    DropdownMenuItem<TaskStatus?>(
+                      value: status,
+                      child: Text(status.label),
+                    ),
+                ],
+                onChanged: (value) => _status = value,
+              ),
+              _filterField<JobPosition>(
+                label: 'Rol destinatario',
+                value: _role,
+                width: 220,
+                items: [
+                  const DropdownMenuItem<JobPosition?>(
+                    value: null,
+                    child: Text('Todos los roles'),
+                  ),
+                  for (final role in JobPosition.values)
+                    DropdownMenuItem<JobPosition?>(
+                      value: role,
+                      child: Text(role.label),
+                    ),
+                ],
+                onChanged: (value) => _role = value,
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _summary(List<BarTask> tasks) {
+    final pending = tasks.where((t) => t.status == TaskStatus.pending).length;
+    final inProgress =
+        tasks.where((t) => t.status == TaskStatus.inProgress).length;
+    final done = tasks.where((t) => t.status == TaskStatus.done).length;
+    if (tasks.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.xs,
+      children: [
+        StatusPill(
+          label: '$pending pendiente${pending == 1 ? '' : 's'}',
+          icon: Icons.schedule_outlined,
+          tone: AppTone.warning,
+          dense: true,
+        ),
+        StatusPill(
+          label: '$inProgress en proceso',
+          icon: Icons.build_outlined,
+          tone: AppTone.info,
+          dense: true,
+        ),
+        StatusPill(
+          label: '$done completada${done == 1 ? '' : 's'}',
+          icon: Icons.check_circle_outline,
+          tone: AppTone.success,
+          dense: true,
+        ),
+      ],
+    );
+  }
+
+  Widget _content(_TasksData data) {
+    final visible = _visibleTasks(data.tasks);
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.xxxl,
+        ),
+        children: [
+          AppContentFrame(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppPageHeader(
+                  eyebrow: 'Operación',
+                  title: 'Tareas',
+                  subtitle: _canManage
+                      ? 'Organiza las tareas del bar y asígnalas al equipo.'
+                      : 'Tus tareas asignadas y su estado.',
+                  actions: [
+                    if (_canManage)
+                      FilledButton.icon(
+                        onPressed: () => _openForm(data.users),
+                        icon: const Icon(Icons.add_task, size: 18),
+                        label: const Text('Nueva tarea'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                _filters(),
+                const SizedBox(height: AppSpacing.md),
+                if (visible.isNotEmpty) ...[
+                  _summary(visible),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (visible.isEmpty)
+                  AppEmptyState(
+                    icon: Icons.task_alt,
+                    title: 'Sin tareas',
+                    message: _canManage
+                        ? 'No hay tareas que coincidan con los filtros. '
+                            'Pulsa «Nueva tarea» para crear una.'
+                        : 'No tienes tareas asignadas con estos filtros.',
+                  )
+                else
+                  for (final task in visible) ...[
+                    _TaskCard(
+                      task: task,
+                      canManage: _canManage,
+                      canChangeStatus:
+                          _canManage || task.isAssignedTo(_currentUser?.id),
+                      onEdit: () => _openForm(data.users, task),
+                      onDelete: () => _delete(task),
+                      onStatus: (status) => _changeStatus(task, status),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<_TasksData>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return AppErrorState(
+              title: 'No se pudieron cargar las tareas.',
+              error: snapshot.error!,
+              onRetry: _reload,
+            );
+          }
+          if (!snapshot.hasData) {
+            return const AppLoadingState(label: 'Cargando tareas…');
+          }
+          return _content(snapshot.data!);
+        },
+      );
+}
+
+class _TaskCard extends StatelessWidget {
+  final BarTask task;
+  final bool canManage;
+  final bool canChangeStatus;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final ValueChanged<TaskStatus> onStatus;
+
+  const _TaskCard({
+    required this.task,
+    required this.canManage,
+    required this.canChangeStatus,
+    required this.onEdit,
+    required this.onDelete,
+    required this.onStatus,
+  });
+
+  static IconData _priorityIcon(TaskPriority priority) => switch (priority) {
+        TaskPriority.low => Icons.arrow_downward,
+        TaskPriority.normal => Icons.remove,
+        TaskPriority.high => Icons.priority_high,
+      };
+
+  static AppTone _priorityTone(TaskPriority priority) => switch (priority) {
+        TaskPriority.low => AppTone.neutral,
+        TaskPriority.normal => AppTone.info,
+        TaskPriority.high => AppTone.danger,
+      };
+
+  static IconData _statusIcon(TaskStatus status) => switch (status) {
+        TaskStatus.pending => Icons.schedule_outlined,
+        TaskStatus.inProgress => Icons.build_outlined,
+        TaskStatus.done => Icons.check_circle_outline,
+      };
+
+  static AppTone _statusTone(TaskStatus status) => switch (status) {
+        TaskStatus.pending => AppTone.warning,
+        TaskStatus.inProgress => AppTone.info,
+        TaskStatus.done => AppTone.success,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final overdue = task.isOverdue(DateTime.now());
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: task.status.isDone
+                        ? theme.colorScheme.surfaceContainerHigh
+                        : theme.colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                  child: Icon(
+                    _statusIcon(task.status),
+                    size: 20,
+                    color: task.status.isDone
+                        ? theme.colorScheme.onSurfaceVariant
+                        : theme.colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        task.title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          decoration: task.status.isDone
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${task.role.label} · '
+                        '${task.isRoutine ? task.routineDaysLabel : 'Tarea puntual'}',
+                        style: muted,
+                      ),
+                      if (task.dueDateLabel != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          overdue
+                              ? 'Vencía el ${task.dueDateLabel}'
+                              : 'Para el ${task.dueDateLabel}',
+                          style: muted?.copyWith(
+                            color: overdue
+                                ? theme.colorScheme.error
+                                : theme.colorScheme.onSurfaceVariant,
+                            fontWeight:
+                                overdue ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                StatusPill(
+                  label: task.status.label,
+                  icon: _statusIcon(task.status),
+                  tone: _statusTone(task.status),
+                  dense: true,
+                ),
+              ],
+            ),
+            if (task.details.trim().isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(task.details.trim(), style: theme.textTheme.bodyMedium),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                StatusPill(
+                  label: task.priority.label,
+                  icon: _priorityIcon(task.priority),
+                  tone: _priorityTone(task.priority),
+                  dense: true,
+                ),
+                if (task.isRoutine)
+                  const StatusPill(
+                    label: 'Rutinaria',
+                    icon: Icons.repeat,
+                    tone: AppTone.neutral,
+                    dense: true,
+                  ),
+                for (final assignee in task.assignees)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: UserAvatar(
+                      path: assignee.avatarPath,
+                      name: assignee.name,
+                      radius: 11,
+                    ),
+                    label: Text(assignee.name),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    task.createdByName.trim().isEmpty
+                        ? 'Tarea del equipo'
+                        : 'Creada por ${task.createdByName}',
+                    style: muted,
+                  ),
+                ),
+                if (canChangeStatus)
+                  PopupMenuButton<TaskStatus>(
+                    tooltip: 'Cambiar estado',
+                    onSelected: onStatus,
+                    itemBuilder: (_) => [
+                      for (final status in TaskStatus.values)
+                        PopupMenuItem(
+                          value: status,
+                          child: Row(
+                            children: [
+                              Icon(
+                                _statusIcon(status),
+                                size: 18,
+                                color: status == task.status
+                                    ? theme.colorScheme.primary
+                                    : null,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(status.label),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                if (canManage)
+                  IconButton(
+                    tooltip: 'Editar tarea',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: onEdit,
+                  ),
+                if (canManage)
+                  IconButton(
+                    tooltip: 'Borrar tarea',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: onDelete,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Formulario de alta y edición de una tarea.
+///
+/// Devuelve la tarea rellena al confirmar; la pantalla llama a
+/// [Db.saveTask] para mostrar el resultado en un SnackBar.
+class _TaskDialog extends StatefulWidget {
+  final BarTask? task;
+  final List<AppUser> users;
+
+  const _TaskDialog({required this.task, required this.users});
+
+  @override
+  State<_TaskDialog> createState() => _TaskDialogState();
+}
+
+class _TaskDialogState extends State<_TaskDialog> {
+  final _form = GlobalKey<FormState>();
+  late final TextEditingController _title =
+      TextEditingController(text: widget.task?.title ?? '');
+  late final TextEditingController _details =
+      TextEditingController(text: widget.task?.details ?? '');
+  late bool _isRoutine = widget.task?.isRoutine ?? false;
+  late final Set<int> _routineDays = {...?widget.task?.routineDays};
+  late JobPosition _role = widget.task?.role ?? JobPosition.camarero;
+  late TaskPriority _priority = widget.task?.priority ?? TaskPriority.normal;
+  late TaskStatus _status = widget.task?.status ?? TaskStatus.pending;
+  late String? _dueDate = widget.task?.dueDate;
+  late final Set<int> _selectedUserIds = {
+    ...?widget.task?.assignedUserIds,
+  };
+  String? _error;
+
+  bool get _editing => widget.task != null;
+
+  List<AppUser> get _usersForRole {
+    final list = [
+      for (final user in widget.users)
+        if (user.active && user.jobPosition == _role) user,
+    ];
+    list.sort((a, b) => a.fullName.toLowerCase().compareTo(
+          b.fullName.toLowerCase(),
+        ));
+    return list;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _details.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDueDate() async {
+    final now = DateTime.now();
+    final current = _dueDate == null ? now : DateTime.parse(_dueDate!);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 10),
+    );
+    if (picked != null) {
+      setState(() => _dueDate = Schedule.fmt(picked));
+    }
+  }
+
+  void _save() {
+    if (!_form.currentState!.validate()) return;
+    final assignees = <TaskAssignee>[];
+    for (final user in _usersForRole) {
+      if (user.id == null || !_selectedUserIds.contains(user.id)) continue;
+      assignees.add(
+        TaskAssignee(
+          userId: user.id!,
+          name: user.fullName,
+          avatarPath: user.avatarPath,
+          jobPosition: user.jobPosition,
+        ),
+      );
+    }
+
+    final task = BarTask(
+      id: widget.task?.id,
+      title: _title.text.trim(),
+      details: _details.text.trim(),
+      isRoutine: _isRoutine,
+      routineDays: _isRoutine ? _routineDays : const {},
+      role: _role,
+      priority: _priority,
+      status: _status,
+      dueDate: _isRoutine ? null : _dueDate,
+      createdBy: widget.task?.createdBy,
+      createdByName:
+          widget.task?.createdByName ?? AuthController.i.user?.fullName ?? '',
+      assignees: assignees,
+      createdAt: widget.task?.createdAt ?? DateTime.now(),
+      completedAt: widget.task?.completedAt,
+    );
+
+    final error = task.validationError;
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    Navigator.pop(context, task);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final users = _usersForRole;
+    return AlertDialog(
+      title: Text(_editing ? 'Editar tarea' : 'Nueva tarea'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                controller: _title,
+                textCapitalization: TextCapitalization.sentences,
+                maxLength: 160,
+                decoration: const InputDecoration(
+                  labelText: 'Título',
+                  hintText: 'Qué hay que hacer',
+                ),
+                validator: (value) => (value ?? '').trim().isEmpty
+                    ? 'Escribe un título para la tarea.'
+                    : null,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextFormField(
+                controller: _details,
+                textCapitalization: TextCapitalization.sentences,
+                minLines: 3,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Detalles',
+                  hintText: 'Materiales, ubicación o cualquier indicación útil',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              DropdownButtonFormField<JobPosition>(
+                initialValue: _role,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Rol destinatario',
+                  helperText: 'Solo se pueden asignar personas de ese rol.',
+                ),
+                items: [
+                  for (final role in JobPosition.values)
+                    DropdownMenuItem<JobPosition>(
+                      value: role,
+                      child: Text(role.label),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _role = value;
+                    final allowed = {
+                      for (final user in _usersForRole)
+                        if (user.id != null) user.id!,
+                    };
+                    _selectedUserIds.removeWhere(
+                      (id) => !allowed.contains(id),
+                    );
+                  });
+                },
+              ),
+              const SizedBox(height: AppSpacing.md),
+              DropdownButtonFormField<TaskPriority>(
+                initialValue: _priority,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Prioridad'),
+                items: [
+                  for (final priority in TaskPriority.values)
+                    DropdownMenuItem<TaskPriority>(
+                      value: priority,
+                      child: Text(priority.label),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _priority = value);
+                },
+              ),
+              if (_editing) ...[
+                const SizedBox(height: AppSpacing.md),
+                DropdownButtonFormField<TaskStatus>(
+                  initialValue: _status,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Estado'),
+                  items: [
+                    for (final status in TaskStatus.values)
+                      DropdownMenuItem<TaskStatus>(
+                        value: status,
+                        child: Text(status.label),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _status = value);
+                  },
+                ),
+              ],
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Tarea rutinaria'),
+                subtitle: const Text(
+                  'Se repite los días de la semana que elijas.',
+                ),
+                value: _isRoutine,
+                onChanged: (value) => setState(() => _isRoutine = value),
+              ),
+              if (_isRoutine) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Días de la rutina',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (var day = DateTime.monday;
+                        day <= DateTime.sunday;
+                        day++)
+                      FilterChip(
+                        label: Text(taskWeekdayLetters[day - 1]),
+                        tooltip: weekdayShort(day),
+                        selected: _routineDays.contains(day),
+                        onSelected: (selected) => setState(() {
+                          if (selected) {
+                            _routineDays.add(day);
+                          } else {
+                            _routineDays.remove(day);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+              ] else ...[
+                const SizedBox(height: AppSpacing.sm),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.event_outlined),
+                  title: Text(
+                    _dueDate == null
+                        ? 'Sin fecha límite'
+                        : 'Para el ${formatShortDateIso(_dueDate!)}',
+                  ),
+                  subtitle: const Text('Fecha límite opcional.'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_dueDate != null)
+                        IconButton(
+                          tooltip: 'Quitar fecha',
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () => setState(() => _dueDate = null),
+                        ),
+                      IconButton(
+                        tooltip: 'Elegir fecha',
+                        icon: const Icon(Icons.calendar_today_outlined),
+                        onPressed: _pickDueDate,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Personas asignadas',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              if (users.isEmpty)
+                MutedText(
+                  'No hay usuarios activos con el rol ${_role.label}.',
+                )
+              else
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final user in users)
+                      FilterChip(
+                        avatar: UserAvatar(
+                          user: user,
+                          radius: 11,
+                        ),
+                        label: Text(user.fullName),
+                        selected: user.id != null &&
+                            _selectedUserIds.contains(user.id),
+                        onSelected: user.id == null
+                            ? null
+                            : (selected) => setState(() {
+                                  if (selected) {
+                                    _selectedUserIds.add(user.id!);
+                                  } else {
+                                    _selectedUserIds.remove(user.id);
+                                  }
+                                }),
+                      ),
+                  ],
+                ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                WarningLine(_error!),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: Text(_editing ? 'Guardar' : 'Crear tarea'),
+        ),
+      ],
+    );
+  }
+}

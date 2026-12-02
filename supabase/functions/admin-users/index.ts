@@ -27,9 +27,9 @@ type Payload = {
   name?: string;
   surname?: string;
   password?: string;
-  role?: 'admin' | 'employee';
+  role?: 'admin' | 'employee' | 'bar_maintainer';
   floor?: 'planta_baja' | 'karaoke' | 'terraza';
-  job_position?: 'camarero' | 'manteni' | null;
+  job_position?: 'camarero' | 'manteni' | 'bar_maintainer' | null;
   active?: boolean;
   opener?: boolean;
   working_days?: string;
