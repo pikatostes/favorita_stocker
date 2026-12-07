@@ -46,6 +46,7 @@ class ProductRepository {
     bool preferFull = false,
     String? date,
     Floor? floor,
+    int? nightId,
   }) async {
     // Las listas son históricas: un producto borrado después sigue formando
     // parte del montaje de esa noche.
@@ -54,7 +55,15 @@ class ProductRepository {
     var planFullBoxes = fullBoxes;
     var hasSavedList = true;
 
-    if (date != null && floor != null) {
+    if (nightId != null) {
+      // Montaje de una lista concreta.
+      final saved = await Db.i.nightConsumptionForList(nightId);
+      final split = _splitSaved(saved, products);
+      planQty = split.qty;
+      planFullBoxes = split.fullBoxes;
+      hasSavedList = saved.isNotEmpty;
+    } else if (date != null && floor != null) {
+      // Vista histórica agregada: todas las listas de esa noche y planta.
       final saved = await Db.i.nightConsumption(date, floor);
       final split = _splitSaved(saved, products);
       planQty = split.qty;

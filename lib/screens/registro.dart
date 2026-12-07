@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_design.dart';
 import '../auth_controller.dart';
+import '../data/night_list.dart';
 import '../db.dart';
 import '../formats.dart';
 import '../models.dart';
@@ -15,19 +16,39 @@ import '../widgets/quantity_stepper.dart';
 import 'confirmar_lista.dart';
 import 'plan.dart';
 
-/// Introducir la lista de lo gastado esa noche (la de las ~3:00).
+/// Introducir o editar una lista de consumo de una noche.
 class RegistroScreen extends StatefulWidget {
-  const RegistroScreen({super.key});
+  /// Lista existente que se va a editar. Si es `null`, la pantalla crea una
+  /// lista nueva y empieza vacía.
+  final NightList? list;
+
+  /// Fecha y planta iniciales para una lista nueva. En una existente mandan los
+  /// datos de [list].
+  final DateTime? date;
+  final Floor? initialFloor;
+
+  const RegistroScreen({
+    super.key,
+    this.list,
+    this.date,
+    this.initialFloor,
+  });
+
   @override
   State<RegistroScreen> createState() => _RegistroScreenState();
 }
 
 class _RegistroScreenState extends State<RegistroScreen> {
   // La noche empieza a las 16:00: a las 3:00 sigue siendo la de "ayer".
-  DateTime _date = Schedule.serviceDay(DateTime.now());
+  late DateTime _date;
 
-  /// Cada noche tiene una lista independiente por planta.
-  Floor _floor = Floor.plantaBaja;
+  /// Cada lista pertenece a una planta. Al editar una guardada no se cambia.
+  late Floor _floor;
+
+  /// Lista que se está editando, o `null` mientras sea nueva.
+  NightList? _list;
+
+  bool get _locked => _list != null;
 
   /// Cajas completas y botellines sueltos por producto. La cantidad se guarda
   /// siempre en botellines (cajas × unidades por caja + sueltos).
@@ -40,14 +61,14 @@ class _RegistroScreenState extends State<RegistroScreen> {
   final Map<int, int> _savedQuantities = {};
   bool _gridView = false;
 
-  /// La jornada cargada ya se finalizó: su lista no se precarga y la pantalla
-  /// queda vacía hasta que se guarde una nueva.
+  /// La lista cargada ya se finalizó: se muestra cerrada y sin cambios
+  /// pendientes, pero se puede reabrir editándola y guardándola.
   bool _finalized = false;
 
-  /// El aviso de jornada finalizada se ha cerrado a mano.
+  /// El aviso de lista finalizada se ha cerrado a mano.
   bool _finalizeNoticeDismissed = false;
 
-  /// Esa fecha y planta tienen una lista guardada que se puede finalizar.
+  /// La lista cargada tiene consumo guardado y se puede finalizar.
   bool _hasSavedNight = false;
   late Future<List<Product>> _future = Db.i.products();
   late final VoidCallback _stopWatching;
@@ -102,31 +123,42 @@ class _RegistroScreenState extends State<RegistroScreen> {
   @override
   void initState() {
     super.initState();
+    _list = widget.list;
+    final list = _list;
+    _date = list == null
+        ? (widget.date ?? Schedule.serviceDay(DateTime.now()))
+        : (DateTime.tryParse(list.date) ?? Schedule.serviceDay(DateTime.now()));
+    _floor = list?.floor ??
+        widget.initialFloor ??
+        AuthController.i.user?.effectiveFloor ??
+        Floor.plantaBaja;
     _stopWatching = Db.i.watchTables(
       {...Db.productTables, ...Db.nightTables},
       _reload,
     );
-    _loadNight(); // muestra la lista ya guardada de la fecha de servicio actual
+    _loadNight();
   }
 
-  /// Carga en el formulario la lista guardada de [_date]. Se reparte el total
-  /// en cajas completas y botellines sueltos según las unidades por caja, ya
-  /// que la BD solo guarda el total de botellines.
+  /// Carga en el formulario el consumo de la lista que se está editando.
   ///
-  /// Si la jornada ya se finalizó, no se precarga nada: la lista sigue en el
-  /// histórico, pero la pantalla empieza vacía para la siguiente.
+  /// Una lista nueva empieza vacía: ya no se precarga la última lista de la
+  /// noche y planta, porque pueden existir varias y cada una es independiente.
   Future<void> _loadNight() async {
-    final date = _date;
-    final floor = _floor;
+    final list = _list;
+    if (list == null) {
+      _boxes.clear();
+      _loose.clear();
+      _savedQuantities.clear();
+      _finalized = false;
+      _hasSavedNight = false;
+      return;
+    }
     try {
       final products = await _future;
-      final finalized = await Db.i.nightFinalized(Schedule.fmt(date), floor);
-      final saved = finalized
-          ? <int, int>{}
-          : await Db.i.nightConsumption(Schedule.fmt(date), floor);
-      // Si mientras cargaba cambió la fecha o la planta, no se pisa la nueva
-      // selección.
-      if (!mounted || date != _date || floor != _floor) return;
+      final fresh = await Db.i.nightList(list.id);
+      final saved = await Db.i.nightConsumptionForList(list.id);
+      // Si mientras cargaba se abrió otra lista, no se pisa la nueva.
+      if (!mounted || _list?.id != list.id) return;
       final boxes = <int, int>{};
       final loose = <int, int>{};
       for (final p in products) {
@@ -144,9 +176,10 @@ class _RegistroScreenState extends State<RegistroScreen> {
         }
       }
       setState(() {
-        _finalized = finalized;
+        if (fresh != null) _list = fresh;
+        _finalized = fresh?.finalized ?? false;
         _finalizeNoticeDismissed = false;
-        _hasSavedNight = finalized || saved.isNotEmpty;
+        _hasSavedNight = saved.isNotEmpty;
         _boxes
           ..clear()
           ..addAll(boxes);
@@ -292,8 +325,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
   Widget _thumb(String? path, IconData placeholder, {double size = 48}) {
     final cleaned = path?.trim();
     final theme = Theme.of(context);
-    final cacheWidth =
-        (size * MediaQuery.devicePixelRatioOf(context)).round();
+    final cacheWidth = (size * MediaQuery.devicePixelRatioOf(context)).round();
     return Container(
       width: size,
       height: size,
@@ -890,6 +922,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
   }
 
   Future<void> _pickDate() async {
+    if (_locked) return;
     final d = await showDatePicker(
         context: context,
         initialDate: _date,
@@ -898,28 +931,26 @@ class _RegistroScreenState extends State<RegistroScreen> {
     if (d == null || d == _date) return;
     setState(() {
       _date = d;
-      // Se limpia lo escrito y se muestra lo guardado de la nueva fecha.
+      // La lista nueva empieza vacía para esa fecha.
       _boxes.clear();
       _loose.clear();
       _savedQuantities.clear();
       _finalized = false;
       _hasSavedNight = false;
     });
-    await _loadNight();
   }
 
   Future<void> _pickFloor(Floor floor) async {
-    if (floor == _floor) return;
+    if (_locked || floor == _floor) return;
     setState(() {
       _floor = floor;
-      // Se limpia lo escrito y se muestra lo guardado de la nueva planta.
+      // La lista nueva empieza vacía para esa planta.
       _boxes.clear();
       _loose.clear();
       _savedQuantities.clear();
       _finalized = false;
       _hasSavedNight = false;
     });
-    await _loadNight();
   }
 
   Future<void> _save() async {
@@ -965,8 +996,17 @@ class _RegistroScreenState extends State<RegistroScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final int nightId;
     try {
-      await Db.i.saveNight(Schedule.fmt(date), floor, qty);
+      nightId = await Db.i.saveNight(
+        Schedule.fmt(date),
+        floor,
+        qty,
+        nightId: _list?.id,
+      );
+      final savedList = await Db.i.nightList(nightId);
+      if (!mounted) return;
+      if (savedList != null) setState(() => _list = savedList);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -992,29 +1032,28 @@ class _RegistroScreenState extends State<RegistroScreen> {
         builder: (_) => PlanScreen(
           qty: loose,
           fullBoxes: boxes,
-          title: 'Montar cajas',
+          title:
+              _list == null ? 'Montar cajas' : 'Montar cajas · ${_list!.title}',
           date: Schedule.fmt(date),
           floor: floor,
+          nightId: nightId,
         ),
       ),
     );
   }
 
-  /// Cierra la jornada de la fecha y planta actuales.
-  ///
-  /// La lista guardada se conserva (stock, plan e histórico): solo deja de
-  /// precargarse en esta pantalla, que queda vacía para la siguiente.
+  /// Cierra esta lista. El consumo se conserva para stock, plan e histórico.
   Future<void> _finalize() async {
-    final date = _date;
-    final floor = _floor;
+    final list = _list;
+    if (list == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Finalizar jornada'),
+        title: Text('Finalizar ${list.title}'),
         content: Text(
-          'La lista guardada de ${floor.label} seguirá en el histórico y el '
-          'stock, pero la pantalla quedará vacía para preparar la siguiente.'
-          '\n\nSe descartará lo que no hayas guardado.',
+          'La lista de ${list.floor.label} seguirá en el histórico y el stock, '
+          'pero quedará marcada como cerrada. Podrás reabrirla si la editas y '
+          'guardas.',
         ),
         actions: [
           TextButton(
@@ -1030,26 +1069,20 @@ class _RegistroScreenState extends State<RegistroScreen> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      await Db.i.finalizeNight(Schedule.fmt(date), floor);
+      await Db.i.finalizeNightList(list.id);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('No se pudo finalizar la jornada: '
+        content: Text('No se pudo finalizar la lista: '
             '${describeDbError(error)}'),
       ));
       return;
     }
     if (!mounted) return;
-    setState(() {
-      _boxes.clear();
-      _loose.clear();
-      _savedQuantities.clear();
-      _finalized = true;
-      _finalizeNoticeDismissed = false;
-    });
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Jornada finalizada.')),
+      SnackBar(content: Text('${list.title} finalizada.')),
     );
+    await _loadNight();
   }
 
   Widget _header() {
@@ -1068,8 +1101,10 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
     final dateControl = compact
         ? _compactTile(
-            tooltip: 'Cambiar fecha del servicio',
-            onTap: _pickDate,
+            tooltip: _locked
+                ? 'La fecha de una lista guardada no se cambia'
+                : 'Cambiar fecha del servicio',
+            onTap: _locked ? null : _pickDate,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1101,12 +1136,14 @@ class _RegistroScreenState extends State<RegistroScreen> {
             ),
           )
         : Tooltip(
-            message: 'Cambiar fecha del servicio',
+            message: _locked
+                ? 'La fecha de una lista guardada no se cambia'
+                : 'Cambiar fecha del servicio',
             child: Material(
               color: Colors.transparent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(AppRadii.md),
-                onTap: _pickDate,
+                onTap: _locked ? null : _pickDate,
                 child: Container(
                   height: 40,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1124,7 +1161,10 @@ class _RegistroScreenState extends State<RegistroScreen> {
                         ),
                       ),
                       const SizedBox(width: 3),
-                      const Icon(Icons.expand_more, size: 18),
+                      Icon(
+                        _locked ? Icons.lock_outline : Icons.expand_more,
+                        size: 18,
+                      ),
                     ],
                   ),
                 ),
@@ -1136,7 +1176,9 @@ class _RegistroScreenState extends State<RegistroScreen> {
     // planta baja, karaoke y terraza.
     final floorControl = compact
         ? _compactTile(
-            tooltip: 'Cambiar la planta de la lista',
+            tooltip: _locked
+                ? 'La planta de una lista guardada no se cambia'
+                : 'Cambiar la planta de la lista',
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -1151,7 +1193,10 @@ class _RegistroScreenState extends State<RegistroScreen> {
                     isDense: true,
                     padding: EdgeInsets.zero,
                     borderRadius: BorderRadius.circular(AppRadii.md),
-                    icon: const Icon(Icons.expand_more, size: 12),
+                    icon: Icon(
+                      _locked ? Icons.lock_outline : Icons.expand_more,
+                      size: 12,
+                    ),
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: theme.colorScheme.onSurface,
@@ -1173,56 +1218,68 @@ class _RegistroScreenState extends State<RegistroScreen> {
                           ),
                         ),
                     ],
-                    onChanged: (value) {
-                      if (value != null) _pickFloor(value);
-                    },
+                    onChanged: _locked
+                        ? null
+                        : (value) {
+                            if (value != null) _pickFloor(value);
+                          },
                   ),
                 ),
               ],
             ),
           )
         : Tooltip(
-            message: 'Cambiar la planta de la lista',
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.only(left: 10, right: 4),
-              decoration: controlDecoration,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.layers_outlined,
-                      size: 18, color: theme.colorScheme.primary),
-                  const SizedBox(width: 6),
-                  DropdownButtonHideUnderline(
-                    child: DropdownButton<Floor>(
-                      value: _floor,
-                      isDense: true,
-                      borderRadius: BorderRadius.circular(AppRadii.md),
-                      icon: const Icon(Icons.expand_more, size: 18),
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurface,
+            message: _locked
+                ? 'La planta de una lista guardada no se cambia'
+                : 'Cambiar la planta de la lista',
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.only(left: 10, right: 4),
+                decoration: controlDecoration,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.layers_outlined,
+                        size: 18, color: theme.colorScheme.primary),
+                    const SizedBox(width: 6),
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<Floor>(
+                        value: _floor,
+                        isDense: true,
+                        borderRadius: BorderRadius.circular(AppRadii.md),
+                        icon: Icon(
+                          _locked ? Icons.lock_outline : Icons.expand_more,
+                          size: 18,
+                        ),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                        selectedItemBuilder: (context) => [
+                          for (final floor in Floor.values)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text('Planta: ${floor.label}'),
+                            ),
+                        ],
+                        items: [
+                          for (final floor in Floor.values)
+                            DropdownMenuItem(
+                              value: floor,
+                              child: Text(floor.label),
+                            ),
+                        ],
+                        onChanged: _locked
+                            ? null
+                            : (value) {
+                                if (value != null) _pickFloor(value);
+                              },
                       ),
-                      selectedItemBuilder: (context) => [
-                        for (final floor in Floor.values)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text('Planta: ${floor.label}'),
-                          ),
-                      ],
-                      items: [
-                        for (final floor in Floor.values)
-                          DropdownMenuItem(
-                            value: floor,
-                            child: Text(floor.label),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) _pickFloor(value);
-                      },
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
@@ -1263,13 +1320,36 @@ class _RegistroScreenState extends State<RegistroScreen> {
             ),
           );
 
+    final list = _list;
+    final subtitle = list == null
+        ? 'Elige los productos y guarda la lista'
+        : '${list.floor.label}'
+            '${list.createdAt == null ? '' : ' · ${formatTime(list.createdAt!)}'}';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppPageHeader(
           eyebrow: 'Operación nocturna',
-          title: 'Lista de montaje',
-          leading: const AppLogo(height: 24),
+          title: list == null ? 'Nueva lista' : 'Lista ${list.listNo}',
+          subtitle: subtitle,
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Volver a las listas',
+                onPressed: () => Navigator.maybePop(context),
+                icon: const Icon(Icons.arrow_back),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+              ),
+              if (!compact) ...[
+                const SizedBox(width: AppSpacing.xs),
+                const AppLogo(height: 24),
+              ],
+            ],
+          ),
           compact: true,
           // En móvil los controles van dentro de la cabecera, a la altura del
           // título, en vez de ocupar una fila completa debajo.
@@ -1286,14 +1366,13 @@ class _RegistroScreenState extends State<RegistroScreen> {
         if (_finalized && !_finalizeNoticeDismissed) ...[
           const SizedBox(height: AppSpacing.sm),
           AlertBanner(
-            message: 'Jornada finalizada. La lista guardada sigue en el '
-                'histórico; la pantalla está vacía para preparar la siguiente.',
+            message: 'Lista finalizada. Su consumo sigue en el histórico y el '
+                'stock. Si la editas y guardas, se reabre.',
             icon: Icons.task_alt,
             dense: true,
             action: IconButton(
               tooltip: 'Cerrar aviso',
-              onPressed: () =>
-                  setState(() => _finalizeNoticeDismissed = true),
+              onPressed: () => setState(() => _finalizeNoticeDismissed = true),
               icon: const Icon(Icons.close, size: 18),
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
@@ -1387,71 +1466,75 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, pageConstraints) {
-        final contentWidth =
-            pageConstraints.maxWidth > AppBreakpoints.contentMaxWidth
-                ? AppBreakpoints.contentMaxWidth
-                : pageConstraints.maxWidth;
-        return FutureBuilder<List<Product>>(
-          future: _future,
-          builder: (_, snapshot) {
-            final products = snapshot.data;
-            final summary = products == null
-                ? (products: 0, boxes: 0, units: 0)
-                : _summary(products);
-            return Column(
-              children: [
-                Expanded(
-                  child: Center(
-                    child: SizedBox(
-                      width: contentWidth,
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              pageConstraints.maxWidth >=
-                                      AppBreakpoints.tabletMin
-                                  ? AppSpacing.xl
-                                  : AppSpacing.lg,
-                              pageConstraints.maxWidth >=
-                                      AppBreakpoints.tabletMin
-                                  ? AppSpacing.md
-                                  : AppSpacing.sm,
-                              pageConstraints.maxWidth >=
-                                      AppBreakpoints.tabletMin
-                                  ? AppSpacing.xl
-                                  : AppSpacing.lg,
-                              pageConstraints.maxWidth >=
-                                      AppBreakpoints.tabletMin
-                                  ? AppSpacing.md
-                                  : AppSpacing.sm,
-                            ),
-                            child: _header(),
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, pageConstraints) {
+            final contentWidth =
+                pageConstraints.maxWidth > AppBreakpoints.contentMaxWidth
+                    ? AppBreakpoints.contentMaxWidth
+                    : pageConstraints.maxWidth;
+            return FutureBuilder<List<Product>>(
+              future: _future,
+              builder: (_, snapshot) {
+                final products = snapshot.data;
+                final summary = products == null
+                    ? (products: 0, boxes: 0, units: 0)
+                    : _summary(products);
+                return Column(
+                  children: [
+                    Expanded(
+                      child: Center(
+                        child: SizedBox(
+                          width: contentWidth,
+                          child: Column(
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  pageConstraints.maxWidth >=
+                                          AppBreakpoints.tabletMin
+                                      ? AppSpacing.xl
+                                      : AppSpacing.lg,
+                                  pageConstraints.maxWidth >=
+                                          AppBreakpoints.tabletMin
+                                      ? AppSpacing.md
+                                      : AppSpacing.sm,
+                                  pageConstraints.maxWidth >=
+                                          AppBreakpoints.tabletMin
+                                      ? AppSpacing.xl
+                                      : AppSpacing.lg,
+                                  pageConstraints.maxWidth >=
+                                          AppBreakpoints.tabletMin
+                                      ? AppSpacing.md
+                                      : AppSpacing.sm,
+                                ),
+                                child: _header(),
+                              ),
+                              Expanded(
+                                child: _content(snapshot),
+                              ),
+                            ],
                           ),
-                          Expanded(
-                            child: _content(snapshot),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                if (products != null && products.isNotEmpty)
-                  MontajeActionBar(
-                    contentWidth: contentWidth,
-                    products: summary.products,
-                    boxes: summary.boxes,
-                    units: summary.units,
-                    onSave: _save,
-                    canFinalize: _hasSavedNight && !_finalized,
-                    onFinalize: _finalize,
-                  ),
-              ],
+                    if (products != null && products.isNotEmpty)
+                      MontajeActionBar(
+                        contentWidth: contentWidth,
+                        products: summary.products,
+                        boxes: summary.boxes,
+                        units: summary.units,
+                        onSave: _save,
+                        canFinalize: _hasSavedNight && !_finalized,
+                        onFinalize: _finalize,
+                      ),
+                  ],
+                );
+              },
             );
           },
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -1500,7 +1583,7 @@ class MontajeActionBar extends StatelessWidget {
   final int units;
   final VoidCallback onSave;
 
-  /// Muestra «Finalizar jornada» cuando hay una lista guardada que cerrar.
+  /// Muestra «Finalizar lista» cuando hay una lista guardada que cerrar.
   final bool canFinalize;
   final VoidCallback? onFinalize;
 
@@ -1567,7 +1650,7 @@ class MontajeActionBar extends StatelessWidget {
                         TextButton.icon(
                           onPressed: onFinalize,
                           icon: const Icon(Icons.task_alt, size: 19),
-                          label: const Text('Finalizar jornada'),
+                          label: const Text('Finalizar lista'),
                         ),
                       ],
                       const SizedBox(width: AppSpacing.lg),
@@ -1584,13 +1667,13 @@ class MontajeActionBar extends StatelessWidget {
     );
   }
 
-  /// Botón compacto de «Finalizar jornada»: tarjeta de 40 px con el mismo
+  /// Botón compacto de «Finalizar lista»: tarjeta de 40 px con el mismo
   /// borde que los controles de la cabecera, a la izquierda del guardado.
   Widget _compactFinalizeButton(BuildContext context) {
     final theme = Theme.of(context);
     final radius = BorderRadius.circular(AppRadii.md);
     return Tooltip(
-      message: 'Finalizar jornada',
+      message: 'Finalizar lista',
       child: Material(
         color: theme.colorScheme.surfaceContainerHigh,
         shape: RoundedRectangleBorder(

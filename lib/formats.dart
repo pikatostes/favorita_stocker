@@ -22,6 +22,9 @@ String formatWeekdayShort(DateTime date) =>
 /// Día y mes cortos: «8 nov». Complementa a [formatWeekdayShort].
 String formatDayMonth(DateTime date) => DateFormat('d MMM', 'es').format(date);
 
+/// Hora del día: «01:35».
+String formatTime(DateTime date) => DateFormat('HH:mm', 'es').format(date);
+
 /// Fecha larga a partir de una fecha ISO (`yyyy-MM-dd`).
 String formatLongDateIso(String date) => formatLongDate(DateTime.parse(date));
 

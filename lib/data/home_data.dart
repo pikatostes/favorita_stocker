@@ -6,6 +6,8 @@ import '../shifts.dart';
 /// `PlanScreen`: [qty] lleva solo los botellines sueltos y [fullBoxes] las
 /// cajas completas, igual que el flujo de Lista → Confirmar → Plan.
 class NightListSummary {
+  final int? listId;
+  final int listNo;
   final String date;
   final Floor floor;
   final Map<int, int> qty;
@@ -14,6 +16,8 @@ class NightListSummary {
   final int products;
 
   const NightListSummary({
+    this.listId,
+    this.listNo = 1,
     required this.date,
     required this.floor,
     required this.qty,
@@ -25,6 +29,8 @@ class NightListSummary {
   /// Construye el resumen a partir del consumo guardado. Devuelve `null` si no
   /// hay ningún producto con cantidad positiva.
   static NightListSummary? fromConsumption({
+    int? listId,
+    int listNo = 1,
     required String date,
     required Floor floor,
     required Map<int, int> saved,
@@ -47,6 +53,8 @@ class NightListSummary {
     }
     if (count == 0) return null;
     return NightListSummary(
+      listId: listId,
+      listNo: listNo,
       date: date,
       floor: floor,
       qty: qty,

@@ -153,9 +153,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
           builder: (_) => PlanScreen(
             qty: list.qty,
             fullBoxes: list.fullBoxes,
-            title: 'Montar cajas',
+            title: 'Montar cajas · Lista ${list.listNo}',
             date: list.date,
             floor: list.floor,
+            nightId: list.listId,
           ),
         ),
       );

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth.dart';
+import 'data/night_list.dart';
 import 'data/read_cache.dart';
 import 'incidents.dart';
 import 'models.dart';
@@ -450,34 +451,42 @@ class Db {
   // Consumo
   // ---------------------------------------------------------------------------
 
-  /// Guarda la lista de una noche y planta (sustituye la que hubiera de esa
-  /// fecha y planta). Los productos no incluidos cuentan como consumo 0.
-  Future<void> saveNight(String date, Floor floor, Map<int, int> qty) async {
+  /// Guarda una lista de una noche y planta.
+  ///
+  /// Si [nightId] es `null`, crea la siguiente lista de esa fecha y planta. Si
+  /// se indica, actualiza esa lista concreta. Devuelve el id de la lista
+  /// guardada. Los productos no incluidos cuentan como consumo 0.
+  Future<int> saveNight(
+    String date,
+    Floor floor,
+    Map<int, int> qty, {
+    int? nightId,
+  }) async {
     try {
-      await _client.rpc('save_night', params: {
+      final result = await _client.rpc('save_night', params: {
         'p_date': date,
         'p_floor': floor.db,
         'p_items': [
           for (final entry in qty.entries.where((e) => e.value > 0))
             {'product_id': entry.key, 'quantity': entry.value},
         ],
+        'p_night_id': nightId,
       });
+      _changed(const {'night', 'consumption', 'product'});
+      return (result as num).toInt();
     } catch (error) {
       throw StateError(_friendly(error));
     }
-    _changed(const {'night', 'consumption', 'product'});
   }
 
-  /// Marca la jornada de esa fecha y planta como finalizada.
+  /// Finaliza una lista concreta.
   ///
   /// No borra nada: el consumo sigue contando para stock, plan e histórico.
-  /// Solo hace que la pestaña Lista deje de precargar esa lista hasta que se
-  /// guarde una nueva (que la reabre).
-  Future<void> finalizeNight(String date, Floor floor) async {
+  /// Solo marca la lista como cerrada; guardarla de nuevo la reabre.
+  Future<void> finalizeNightList(int nightId) async {
     try {
       await _client.rpc('finalize_night', params: {
-        'p_date': date,
-        'p_floor': floor.db,
+        'p_night_id': nightId,
       });
     } catch (error) {
       throw StateError(_friendly(error));
@@ -485,24 +494,83 @@ class Db {
     _changed(const {'night'});
   }
 
-  /// Indica si la jornada de esa fecha y planta ya se finalizó.
-  ///
-  /// Se lee con `select *` para que la app siga funcionando si la migración
-  /// que añade `finalized_at` todavía no se ha aplicado en el proyecto.
+  /// Indica si todas las listas guardadas de esa fecha y planta están
+  /// finalizadas. Sin listas devuelve `false`.
   Future<bool> nightFinalized(String date, Floor floor) => _cached(
         key: 'nightFinalized:$date:${floor.db}',
         tables: const {'night'},
         load: () async {
           final rows = await _client
               .from('night')
-              .select()
+              .select('finalized_at')
               .eq('date', date)
-              .eq('floor', floor.db)
-              .limit(1);
+              .eq('floor', floor.db);
           if (rows.isEmpty) return false;
-          return rows.first['finalized_at'] != null;
+          return rows.every((row) => row['finalized_at'] != null);
         },
       );
+
+  /// Listas guardadas de un día de servicio, ordenadas por planta y número.
+  Future<List<NightList>> nightListsForDate(String date) => _cached(
+        key: 'nightLists:$date',
+        tables: nightTables,
+        load: () async {
+          final rows = await _client
+              .from('night')
+              .select('id, date, floor, list_no, created_at, finalized_at, '
+                  'consumption(quantity)')
+              .eq('date', date);
+          final lists = <NightList>[
+            for (final row in rows) _nightListFromRow(row),
+          ]..sort((a, b) {
+              final byFloor = a.floor.index.compareTo(b.floor.index);
+              return byFloor != 0 ? byFloor : a.listNo.compareTo(b.listNo);
+            });
+          return lists;
+        },
+      );
+
+  /// Una lista concreta con sus totales, o `null` si ya no existe.
+  Future<NightList?> nightList(int nightId) => _cached(
+        key: 'nightList:$nightId',
+        tables: nightTables,
+        load: () async {
+          final row = await _client
+              .from('night')
+              .select('id, date, floor, list_no, created_at, finalized_at, '
+                  'consumption(quantity)')
+              .eq('id', nightId)
+              .maybeSingle();
+          return row == null ? null : _nightListFromRow(row);
+        },
+      );
+
+  NightList _nightListFromRow(Map<String, dynamic> row) {
+    final consumption = row['consumption'];
+    var products = 0;
+    var units = 0;
+    if (consumption is List) {
+      for (final line in consumption) {
+        if (line is! Map) continue;
+        final quantity = (line['quantity'] as num?)?.toInt() ?? 0;
+        if (quantity <= 0) continue;
+        products++;
+        units += quantity;
+      }
+    }
+    final createdAt = row['created_at'] as String?;
+    return NightList(
+      id: row['id'] as int,
+      date: row['date'] as String,
+      floor: Floor.fromDb(row['floor'] as String?),
+      listNo: (row['list_no'] as int?) ?? 1,
+      createdAt:
+          (createdAt == null ? null : DateTime.tryParse(createdAt))?.toLocal(),
+      finalized: row['finalized_at'] != null,
+      products: products,
+      units: units,
+    );
+  }
 
   /// Filas crudas de consumo, opcionalmente filtradas por fecha y planta.
   Future<List<Map<String, dynamic>>> _consumptionRows({
@@ -576,6 +644,9 @@ class Db {
       );
 
   /// Botellines guardados de una noche y planta (productId -> cantidad).
+  ///
+  /// Suma todas las listas de esa fecha y planta. Para una lista concreta usar
+  /// [nightConsumptionForList].
   Future<Map<int, int>> nightConsumption(String date, Floor floor) => _cached(
         key: 'nightConsumption:$date:${floor.db}',
         tables: nightTables,
@@ -585,6 +656,25 @@ class Db {
               .select('product_id, quantity, night!inner(date, floor)')
               .eq('night.date', date)
               .eq('night.floor', floor.db);
+          final out = <int, int>{};
+          for (final row in rows) {
+            final productId = row['product_id'] as int;
+            final quantity = row['quantity'] as int;
+            out[productId] = (out[productId] ?? 0) + quantity;
+          }
+          return out;
+        },
+      );
+
+  /// Botellines guardados de una lista concreta (productId -> cantidad).
+  Future<Map<int, int>> nightConsumptionForList(int nightId) => _cached(
+        key: 'nightConsumption:list:$nightId',
+        tables: nightTables,
+        load: () async {
+          final rows = await _client
+              .from('consumption')
+              .select('product_id, quantity')
+              .eq('night_id', nightId);
           return {
             for (final row in rows)
               row['product_id'] as int: row['quantity'] as int,
@@ -592,20 +682,24 @@ class Db {
         },
       );
 
-  /// Última lista guardada, con su fecha y planta, o `null` si no hay ninguna.
-  Future<({String date, Floor floor})?> latestNight() => _cached(
+  /// Última lista guardada, con su fecha, planta y número, o `null` si no hay
+  /// ninguna.
+  Future<({int id, int listNo, String date, Floor floor})?> latestNight() =>
+      _cached(
         key: 'latestNight',
         tables: nightTables,
         load: () async {
           final rows = await _client
               .from('night')
-              .select('date, floor, consumption!inner(id)')
+              .select('id, list_no, date, floor, consumption!inner(id)')
               .order('date', ascending: false)
               .order('created_at', ascending: false)
               .limit(1);
           if (rows.isEmpty) return null;
           final row = rows.first;
           return (
+            id: row['id'] as int,
+            listNo: (row['list_no'] as int?) ?? 1,
             date: row['date'] as String,
             floor: Floor.fromDb(row['floor'] as String?),
           );
@@ -1218,6 +1312,21 @@ class Db {
       },
     );
   }
+
+  /// Turnos de un día concreto, opcionalmente de un solo usuario.
+  Future<List<Shift>> shiftsForDate(String date, {int? userId}) => _cached(
+        key: 'shiftsForDate:$date:${userId ?? ''}',
+        tables: const {'shift'},
+        load: () async {
+          var query = _client.from('shift').select().eq('date', date);
+          if (userId != null) query = query.eq('user_id', userId);
+          final rows = await query.order('start_min');
+          return [
+            for (final row in rows)
+              Shift.fromRow(Map<String, Object?>.from(row)),
+          ];
+        },
+      );
 
   /// Genera y guarda el horario de [month] a partir de los usuarios activos
   /// con puesto, usando la estructura indicada en [config]. Devuelve cuántos

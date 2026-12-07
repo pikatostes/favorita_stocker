@@ -31,6 +31,8 @@ Shift _shift({
   String userName = 'Ana',
   int startMin = 17 * 60,
   int endMin = 20 * 60,
+  Floor floor = Floor.plantaBaja,
+  ShiftStatus status = ShiftStatus.draft,
 }) =>
     Shift(
       date: '2026-10-09',
@@ -38,10 +40,11 @@ Shift _shift({
       userName: userName,
       position: JobPosition.camarero,
       positionName: 'Camarero',
-      floor: Floor.plantaBaja,
+      floor: floor,
       startMin: startMin,
       endMin: endMin,
       breakMin: 0,
+      status: status,
     );
 
 Set<String> _datesOn(List<Shift> shifts, int weekday) => shifts
@@ -995,6 +998,101 @@ void main() {
       expect(serviceAxisMinute(15 * 60), 15 * 60);
       expect(serviceAxisMinute(12 * 60), 12 * 60);
       expect(serviceAxisMinute(2 * 60), 26 * 60);
+    });
+  });
+
+  group('planta por defecto para una lista', () {
+    test('usa la planta del turno activo aunque cruce medianoche', () {
+      final user = _user(1, 'Ana', Floor.terraza);
+      final shifts = [
+        _shift(
+          userId: 1,
+          floor: Floor.karaoke,
+          startMin: 17 * 60,
+          endMin: 2 * 60,
+          status: ShiftStatus.published,
+        ),
+      ];
+
+      final now = DateTime(2026, 10, 10, 0, 30);
+      expect(activeShiftAt(shifts, now, userId: 1)?.floor, Floor.karaoke);
+      expect(
+        defaultFloorForList(user: user, shifts: shifts, now: now),
+        Floor.karaoke,
+      );
+    });
+
+    test('fuera de turno usa la planta habitual del perfil', () {
+      final user = _user(1, 'Ana', Floor.terraza);
+      final shifts = [
+        _shift(
+          userId: 1,
+          floor: Floor.karaoke,
+          status: ShiftStatus.published,
+        ),
+      ];
+
+      expect(
+        defaultFloorForList(
+          user: user,
+          shifts: shifts,
+          now: DateTime(2026, 10, 9, 12),
+        ),
+        Floor.terraza,
+      );
+    });
+
+    test('ignora los turnos en borrador y los de otros usuarios', () {
+      final user = _user(1, 'Ana', Floor.terraza);
+      final shifts = [
+        _shift(userId: 1, floor: Floor.karaoke, status: ShiftStatus.draft),
+        _shift(userId: 2, floor: Floor.karaoke, status: ShiftStatus.published),
+      ];
+
+      expect(
+        activeShiftAt(
+          shifts,
+          DateTime(2026, 10, 9, 18),
+          userId: 1,
+        ),
+        isNull,
+      );
+      expect(
+        defaultFloorForList(
+          user: user,
+          shifts: shifts,
+          now: DateTime(2026, 10, 9, 18),
+        ),
+        Floor.terraza,
+      );
+    });
+
+    test('con turnos solapados se queda con el que entró más tarde', () {
+      final shifts = [
+        _shift(
+          userId: 1,
+          floor: Floor.plantaBaja,
+          startMin: 17 * 60,
+          endMin: 2 * 60,
+          status: ShiftStatus.confirmed,
+        ),
+        _shift(
+          userId: 1,
+          floor: Floor.karaoke,
+          startMin: 0,
+          endMin: 4 * 60,
+          status: ShiftStatus.confirmed,
+        ),
+      ];
+
+      expect(
+        activeShiftAt(
+          shifts,
+          DateTime(2026, 10, 10, 1),
+          userId: 1,
+        )?.floor,
+        Floor.karaoke,
+      );
     });
   });
 }

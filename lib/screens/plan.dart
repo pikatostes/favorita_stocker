@@ -28,6 +28,10 @@ class PlanScreen extends StatefulWidget {
   final String? date;
   final Floor? floor;
 
+  /// Lista concreta que se está montando. Cuando se indica, el plan usa solo
+  /// el consumo de esa lista y no permite cambiar de planta.
+  final int? nightId;
+
   const PlanScreen({
     super.key,
     required this.qty,
@@ -35,6 +39,7 @@ class PlanScreen extends StatefulWidget {
     this.title = 'Montar cajas',
     this.date,
     this.floor,
+    this.nightId,
   });
 
   @override
@@ -49,7 +54,8 @@ class _PlanScreenState extends State<PlanScreen> {
   late Future<PlanData> _future = _load();
   late final VoidCallback _stopWatching;
 
-  bool get _canSwitchFloor => widget.date != null && _floor != null;
+  bool get _canSwitchFloor =>
+      widget.nightId == null && widget.date != null && _floor != null;
 
   String get _title {
     if (!_canSwitchFloor) return widget.title;
@@ -63,6 +69,7 @@ class _PlanScreenState extends State<PlanScreen> {
         preferFull: _preferFull,
         date: widget.date,
         floor: _floor,
+        nightId: widget.nightId,
       );
 
   @override

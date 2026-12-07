@@ -330,6 +330,44 @@ class Shift {
       );
 }
 
+/// Turno de [shifts] que cubre el instante [now].
+///
+/// Solo se tienen en cuenta los turnos publicados o confirmados (los borradores
+/// no son visibles para el trabajador). Si hay varios —no debería, pero puede
+/// pasar con turnos manuales solapados— se queda con el que entró más tarde.
+Shift? activeShiftAt(
+  Iterable<Shift> shifts,
+  DateTime now, {
+  int? userId,
+}) {
+  final minute = now.hour * 60 + now.minute;
+  Shift? active;
+  for (final shift in shifts) {
+    if (userId != null && shift.userId != userId) continue;
+    if (shift.status == ShiftStatus.draft) continue;
+    if (shift.startMin == shift.endMin) continue;
+    final covers = shift.endMin > shift.startMin
+        ? minute >= shift.startMin && minute < shift.endMin
+        : minute >= shift.startMin || minute < shift.endMin;
+    if (!covers) continue;
+    if (active == null ||
+        serviceAxisMinute(shift.startMin) >
+            serviceAxisMinute(active.startMin)) {
+      active = shift;
+    }
+  }
+  return active;
+}
+
+/// Planta por defecto para crear una lista: la del turno activo del usuario o,
+/// si ahora mismo no está en ninguno, la planta habitual de su perfil.
+Floor defaultFloorForList({
+  required AppUser user,
+  required Iterable<Shift> shifts,
+  required DateTime now,
+}) =>
+    activeShiftAt(shifts, now, userId: user.id)?.floor ?? user.effectiveFloor;
+
 /// Duración en minutos. Si la salida es anterior a la entrada, cruza medianoche.
 int shiftDurationMinutes(int startMin, int endMin) {
   if (startMin == endMin) return 0;

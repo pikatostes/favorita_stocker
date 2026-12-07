@@ -1,0 +1,305 @@
+import 'package:flutter/material.dart';
+
+import '../app_design.dart';
+import '../auth_controller.dart';
+import '../data/night_list.dart';
+import '../db.dart';
+import '../formats.dart';
+import '../schedule.dart';
+import '../shifts.dart';
+import '../widgets/app_logo.dart';
+import '../widgets/app_ui.dart';
+import 'plan.dart';
+import 'registro.dart';
+
+/// Pantalla previa a la lista: todas las listas guardadas del día de servicio.
+///
+/// Se agrupan por planta y cada una se puede abrir para verla o editarla. El
+/// botón flotante crea una lista nueva para la planta del turno activo del
+/// trabajador (o su planta habitual si ahora no está en ningún turno).
+class ListasScreen extends StatefulWidget {
+  const ListasScreen({super.key});
+
+  @override
+  State<ListasScreen> createState() => _ListasScreenState();
+}
+
+class _ListasScreenState extends State<ListasScreen> {
+  late Future<_DayLists> _future = _load();
+  late final VoidCallback _stopWatching;
+
+  Future<_DayLists> _load() async {
+    final date = Schedule.fmt(Schedule.serviceDay(DateTime.now()));
+    final lists = await Db.i.nightListsForDate(date);
+    return _DayLists(date: date, lists: lists);
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    setState(() {
+      _future = _load();
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _stopWatching = Db.i.watchTables(
+      {...Db.nightTables, 'shift'},
+      _reload,
+    );
+  }
+
+  @override
+  void dispose() {
+    _stopWatching();
+    super.dispose();
+  }
+
+  /// Planta por defecto para una lista nueva: la del turno que cubre ahora
+  /// mismo o, si no hay ninguno, la planta habitual del perfil.
+  Future<Floor> _defaultFloor(String date) async {
+    final user = AuthController.i.user;
+    if (user == null) return Floor.plantaBaja;
+    final fallback = user.effectiveFloor;
+    if (user.id == null) return fallback;
+    try {
+      final shifts = await Db.i.shiftsForDate(date, userId: user.id);
+      return defaultFloorForList(
+        user: user,
+        shifts: shifts,
+        now: DateTime.now(),
+      );
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  Future<void> _newList() async {
+    final day = Schedule.serviceDay(DateTime.now());
+    final floor = await _defaultFloor(Schedule.fmt(day));
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RegistroScreen(date: day, initialFloor: floor),
+      ),
+    );
+    if (mounted) _reload();
+  }
+
+  Future<void> _openList(NightList list) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => RegistroScreen(list: list)),
+    );
+    if (mounted) _reload();
+  }
+
+  Future<void> _openPlan(NightList list) => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PlanScreen(
+            qty: const {},
+            title: 'Montar cajas · ${list.title}',
+            date: list.date,
+            floor: list.floor,
+            nightId: list.id,
+          ),
+        ),
+      );
+
+  Future<void> _finalize(NightList list) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Finalizar ${list.title}',
+      message: 'La lista seguirá en el histórico y el stock, pero quedará '
+          'marcada como cerrada. Podrás reabrirla si la editas y guardas.',
+      confirmLabel: 'Finalizar',
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await Db.i.finalizeNightList(list.id);
+      if (!mounted) return;
+      showAppSnack(context, '${list.title} finalizada.', tone: AppTone.success);
+      _reload();
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'No se pudo finalizar ${list.title}: ${describeDbError(error)}',
+        tone: AppTone.danger,
+      );
+    }
+  }
+
+  Widget _header(_DayLists day) => AppPageHeader(
+        eyebrow: 'Operación nocturna',
+        title: 'Listas del día',
+        subtitle: formatLongDateIso(day.date),
+        leading: const AppLogo(height: 24),
+        compact: true,
+      );
+
+  Widget _listTile(NightList list) {
+    final theme = Theme.of(context);
+    final time =
+        list.createdAt == null ? 'sin hora' : formatTime(list.createdAt!);
+    final details = <String>[
+      '${list.products} ${list.products == 1 ? 'producto' : 'productos'}',
+      '${list.units} botellines',
+      if (list.finalized) 'finalizada',
+    ];
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: CircleAvatar(
+        backgroundColor: list.finalized
+            ? theme.colorScheme.surfaceContainerHigh
+            : theme.colorScheme.primaryContainer,
+        foregroundColor: list.finalized
+            ? theme.colorScheme.onSurfaceVariant
+            : theme.colorScheme.onPrimaryContainer,
+        child: Text(
+          '${list.listNo}',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
+      title: Text(
+        '${list.title} · $time',
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Text(details.join(' · ')),
+      trailing: PopupMenuButton<String>(
+        tooltip: 'Acciones de ${list.title}',
+        onSelected: (value) {
+          if (value == 'plan') {
+            _openPlan(list);
+          } else if (value == 'finalize') {
+            _finalize(list);
+          }
+        },
+        itemBuilder: (context) => [
+          const PopupMenuItem(
+            value: 'plan',
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.inventory_2_outlined),
+              title: Text('Ver montaje de cajas'),
+            ),
+          ),
+          if (!list.finalized)
+            const PopupMenuItem(
+              value: 'finalize',
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.task_alt),
+                title: Text('Finalizar lista'),
+              ),
+            ),
+        ],
+      ),
+      onTap: () => _openList(list),
+    );
+  }
+
+  Widget _floorSection(Floor floor, List<NightList> lists) {
+    final units = lists.fold<int>(0, (total, list) => total + list.units);
+    return AppSectionCard(
+      icon: switch (floor) {
+        Floor.plantaBaja => Icons.storefront_outlined,
+        Floor.karaoke => Icons.mic_external_on_outlined,
+        Floor.terraza => Icons.deck_outlined,
+      },
+      title: floor.label,
+      trailing: StatusPill(
+        label: '${lists.length} ${lists.length == 1 ? 'lista' : 'listas'} · '
+            '$units uds',
+        tone: AppTone.info,
+        dense: true,
+      ),
+      children: [
+        for (var i = 0; i < lists.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          _listTile(lists[i]),
+        ],
+      ],
+    );
+  }
+
+  Widget _body(_DayLists day) {
+    final grouped = <Floor, List<NightList>>{};
+    for (final list in day.lists) {
+      grouped.putIfAbsent(list.floor, () => []).add(list);
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        96,
+      ),
+      children: [
+        _header(day),
+        const SizedBox(height: AppSpacing.md),
+        if (day.lists.isEmpty)
+          const AppEmptyState(
+            icon: Icons.playlist_add,
+            title: 'Todavía no hay listas hoy',
+            message: 'Pulsa «Nueva lista» para preparar la primera de la '
+                'noche. Después podrás añadir más para reposiciones puntuales.',
+          )
+        else
+          for (final floor in Floor.values)
+            if (grouped[floor] != null) ...[
+              _floorSection(floor, grouped[floor]!),
+              const SizedBox(height: AppSpacing.md),
+            ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _newList,
+        icon: const Icon(Icons.add),
+        label: const Text('Nueva lista'),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppBreakpoints.contentMaxWidth,
+          ),
+          child: FutureBuilder<_DayLists>(
+            future: _future,
+            builder: (_, snapshot) {
+              if (snapshot.hasError) {
+                return AppErrorState(
+                  title: 'No se pudieron cargar las listas del día.',
+                  error: snapshot.error!,
+                  onRetry: _reload,
+                );
+              }
+              if (!snapshot.hasData) {
+                return const AppLoadingState(label: 'Cargando listas…');
+              }
+              return _body(snapshot.data!);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DayLists {
+  final String date;
+  final List<NightList> lists;
+
+  const _DayLists({required this.date, required this.lists});
+}

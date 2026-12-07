@@ -8,7 +8,7 @@ import 'admin/admin.dart';
 import 'cuenta.dart';
 import 'home/home_dashboard.dart';
 import 'home/home_tabs.dart';
-import 'registro.dart';
+import 'listas.dart';
 import 'tasks.dart';
 import 'turnos.dart';
 
@@ -76,7 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
         HomeTab.start => HomeDashboard(
             onOpenTasks: () => _goTo(HomeTab.tasks),
           ),
-        HomeTab.list => const RegistroScreen(),
+        HomeTab.list => const ListasScreen(),
         HomeTab.shifts => const TurnosScreen(),
         HomeTab.tasks => const TasksScreen(),
         HomeTab.admin => const AdminScreen(),

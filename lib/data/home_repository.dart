@@ -159,13 +159,15 @@ class HomeRepository {
   Future<NightListSummary?> _latestNightList() async {
     final latest = await Db.i.latestNight();
     if (latest == null) return null;
-    final saved = await Db.i.nightConsumption(latest.date, latest.floor);
+    final saved = await Db.i.nightConsumptionForList(latest.id);
     final products = await Db.i.products();
     final byId = <int, Product>{
       for (final product in products)
         if (product.id != null) product.id!: product,
     };
     return NightListSummary.fromConsumption(
+      listId: latest.id,
+      listNo: latest.listNo,
       date: latest.date,
       floor: latest.floor,
       saved: saved,
