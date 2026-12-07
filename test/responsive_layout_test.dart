@@ -53,6 +53,44 @@ Widget _app({required double width}) => MaterialApp(
       ),
     );
 
+/// Contenido con estado propio para comprobar que el giro no lo desmonta.
+Widget _statefulApp() => MaterialApp(
+      theme: AppPalettes.favorita.dark,
+      home: AppNavigationShell(
+        destinations: _destinations,
+        selectedIndex: 0,
+        onSelected: (_) {},
+        child: const _StatefulContent(),
+      ),
+    );
+
+class _StatefulContent extends StatefulWidget {
+  const _StatefulContent();
+
+  @override
+  State<_StatefulContent> createState() => _StatefulContentState();
+}
+
+class _StatefulContentState extends State<_StatefulContent> {
+  int _value = 0;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Valor: $_value'),
+              TextButton(
+                onPressed: () => setState(() => _value++),
+                child: const Text('Sumar'),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
 Future<void> _setViewport(
   WidgetTester tester,
   double width,
@@ -110,6 +148,32 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('girar el móvil conserva el estado de la pestaña abierta',
+        (tester) async {
+      await _setViewport(tester, 390, 844);
+      await tester.pumpWidget(_statefulApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Sumar'));
+      await tester.pump();
+      expect(find.text('Valor: 1'), findsOneWidget);
+
+      // En horizontal el ancho supera 600 px y la barra inferior pasa a ser un
+      // menú lateral. El contenido no debe desmontarse ni perder su estado.
+      await _setViewport(tester, 844, 390);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Valor: 1'), findsOneWidget);
+
+      // Y al volver a vertical sigue conservándose.
+      await _setViewport(tester, 390, 844);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Valor: 1'), findsOneWidget);
+    });
 
     testWidgets('el sidebar de escritorio se puede contraer', (tester) async {
       await _setViewport(tester, 1440, 900);

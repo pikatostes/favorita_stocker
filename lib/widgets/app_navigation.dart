@@ -79,45 +79,66 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           final mode = appNavigationModeForWidth(constraints.maxWidth);
-          if (mode == AppNavigationMode.bottomBar) {
-            return _buildBottomNavigation(context);
-          }
-          return _buildSideNavigation(context, mode);
+          final bottomBar = mode == AppNavigationMode.bottomBar;
+          // El contenido vive siempre en la misma posición del árbol (el
+          // último hijo del Row), aunque cambie el tipo de navegación. Así el
+          // giro del móvil no desmonta la pestaña abierta y conserva su estado
+          // (la lista a medio rellenar, el scroll, etc.).
+          return Scaffold(
+            body: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!bottomBar) ...[
+                  _buildSidebar(context, mode),
+                  VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ],
+                Expanded(
+                  key: const ValueKey('app-navigation-content'),
+                  child: SafeArea(
+                    bottom: !bottomBar,
+                    child: widget.child,
+                  ),
+                ),
+              ],
+            ),
+            bottomNavigationBar: bottomBar ? _buildBottomBar(context) : null,
+          );
         },
       );
 
-  Widget _buildBottomNavigation(BuildContext context) {
+  Widget _buildBottomBar(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(bottom: false, child: widget.child),
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerLow,
-          border: Border(
-            top: BorderSide(color: theme.colorScheme.outlineVariant),
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        border: Border(
+          top: BorderSide(color: theme.colorScheme.outlineVariant),
         ),
-        child: SafeArea(
-          top: false,
-          child: NavigationBar(
-            selectedIndex: widget.selectedIndex,
-            onDestinationSelected: widget.onSelected,
-            destinations: [
-              for (final destination in widget.destinations)
-                NavigationDestination(
-                  icon: Icon(destination.icon),
-                  selectedIcon: Icon(destination.selectedIcon),
-                  label: destination.label,
-                  tooltip: destination.label,
-                ),
-            ],
-          ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: NavigationBar(
+          selectedIndex: widget.selectedIndex,
+          onDestinationSelected: widget.onSelected,
+          destinations: [
+            for (final destination in widget.destinations)
+              NavigationDestination(
+                icon: Icon(destination.icon),
+                selectedIcon: Icon(destination.selectedIcon),
+                label: destination.label,
+                tooltip: destination.label,
+              ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildSideNavigation(
+  Widget _buildSidebar(
     BuildContext context,
     AppNavigationMode mode,
   ) {
@@ -142,89 +163,72 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
               (index: i, destination: widget.destinations[i]),
           ];
 
-    return Scaffold(
-      body: Row(
-        children: [
-          SizedBox(
-            width: width,
-            child: Material(
-              color: Theme.of(context).colorScheme.surfaceContainerLowest,
-              child: SafeArea(
-                right: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SizedBox(
+      width: width,
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
+        child: SafeArea(
+          right: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SidebarHeader(
+                expanded: expanded,
+                rail: !isSidebar,
+                onToggle: isSidebar
+                    ? () => setState(() => _expanded = !_expanded)
+                    : null,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: expanded ? AppSpacing.md : AppSpacing.sm,
+                  ),
                   children: [
-                    _SidebarHeader(
-                      expanded: expanded,
-                      rail: !isSidebar,
-                      onToggle: isSidebar
-                          ? () => setState(() => _expanded = !_expanded)
-                          : null,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Expanded(
-                      child: ListView(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: expanded ? AppSpacing.md : AppSpacing.sm,
+                    if (expanded)
+                      for (var i = 0; i < mainDestinations.length; i++) ...[
+                        if (i == 0 ||
+                            mainDestinations[i].destination.group !=
+                                mainDestinations[i - 1].destination.group)
+                          _GroupLabel(
+                            label: mainDestinations[i].destination.group.label,
+                          ),
+                        _SidebarItem(
+                          destination: mainDestinations[i].destination,
+                          selected:
+                              mainDestinations[i].index == widget.selectedIndex,
+                          expanded: true,
+                          onTap: () => widget.onSelected(
+                            mainDestinations[i].index,
+                          ),
                         ),
-                        children: [
-                          if (expanded)
-                            for (var i = 0;
-                                i < mainDestinations.length;
-                                i++) ...[
-                              if (i == 0 ||
-                                  mainDestinations[i].destination.group !=
-                                      mainDestinations[i - 1].destination.group)
-                                _GroupLabel(
-                                  label: mainDestinations[i]
-                                      .destination
-                                      .group
-                                      .label,
-                                ),
-                              _SidebarItem(
-                                destination: mainDestinations[i].destination,
-                                selected: mainDestinations[i].index ==
-                                    widget.selectedIndex,
-                                expanded: true,
-                                onTap: () => widget.onSelected(
-                                  mainDestinations[i].index,
-                                ),
-                              ),
-                            ]
-                          else
-                            for (final item in mainDestinations)
-                              _RailItem(
-                                destination: item.destination,
-                                selected: item.index == widget.selectedIndex,
-                                onTap: () => widget.onSelected(item.index),
-                              ),
-                        ],
-                      ),
-                    ),
-                    if (isSidebar) ...[
-                      const Divider(height: 1),
-                      _ProfileFooter(
-                        user: widget.user,
-                        expanded: expanded,
-                        accountSelected: accountIndex >= 0 &&
-                            accountIndex == widget.selectedIndex,
-                        onAccount: widget.onAccount,
-                        onLogout: widget.onLogout,
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.sm),
+                      ]
+                    else
+                      for (final item in mainDestinations)
+                        _RailItem(
+                          destination: item.destination,
+                          selected: item.index == widget.selectedIndex,
+                          onTap: () => widget.onSelected(item.index),
+                        ),
                   ],
                 ),
               ),
-            ),
+              if (isSidebar) ...[
+                const Divider(height: 1),
+                _ProfileFooter(
+                  user: widget.user,
+                  expanded: expanded,
+                  accountSelected:
+                      accountIndex >= 0 && accountIndex == widget.selectedIndex,
+                  onAccount: widget.onAccount,
+                  onLogout: widget.onLogout,
+                ),
+              ],
+              const SizedBox(height: AppSpacing.sm),
+            ],
           ),
-          VerticalDivider(
-            width: 1,
-            thickness: 1,
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-          Expanded(child: SafeArea(child: widget.child)),
-        ],
+        ),
       ),
     );
   }
