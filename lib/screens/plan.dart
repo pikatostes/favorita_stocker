@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../app_design.dart';
+import '../auth_controller.dart';
 import '../data/product_repository.dart';
 import '../db.dart';
 import '../formats.dart';
@@ -51,11 +54,23 @@ class _PlanScreenState extends State<PlanScreen> {
   Floor? _floor;
   _PlanView _view = _PlanView.montaje;
   final Set<int> _checked = <int>{};
+  Future<void> _saveChain = Future<void>.value();
+  bool _saveFailed = false;
+  bool _touched = false;
   late Future<PlanData> _future = _load();
-  late final VoidCallback _stopWatching;
+  late final VoidCallback _stopWatchingPlan;
+  late final VoidCallback _stopWatchingMount;
 
   bool get _canSwitchFloor =>
       widget.nightId == null && widget.date != null && _floor != null;
+
+  /// Con una lista guardada, el manteni marca el montaje y el resto lo
+  /// consulta en modo lectura. Sin lista (vista histórica) se mantiene local.
+  bool get _canEditMount {
+    if (widget.nightId == null) return true;
+    final user = AuthController.i.user;
+    return user == null || user.isMaintenance || user.role == UserRole.admin;
+  }
 
   String get _title {
     if (!_canSwitchFloor) return widget.title;
@@ -76,15 +91,21 @@ class _PlanScreenState extends State<PlanScreen> {
   void initState() {
     super.initState();
     _floor = widget.floor;
-    _stopWatching = Db.i.watchTables(
-      {...Db.productTables, ...Db.nightTables},
+    // El plan solo depende del catálogo y del consumo guardado. Los cambios en
+    // `night` que no tocan el consumo son el montaje: se tratan aparte para no
+    // recalcular todas las cajas cada vez que el manteni marca una línea.
+    _stopWatchingPlan = Db.i.watchTables(
+      {...Db.productTables, 'consumption'},
       _reload,
     );
+    _stopWatchingMount = Db.i.watchTables(const {'night'}, _onNightChanged);
+    unawaited(_loadMounted());
   }
 
   @override
   void dispose() {
-    _stopWatching();
+    _stopWatchingPlan();
+    _stopWatchingMount();
     super.dispose();
   }
 
@@ -93,6 +114,36 @@ class _PlanScreenState extends State<PlanScreen> {
     setState(() {
       _future = _load();
     });
+    if (!_canEditMount) unawaited(_loadMounted());
+  }
+
+  /// Sincroniza las líneas ya marcadas desde la lista guardada. El editor
+  /// mantiene su propio estado local para no perder pulsaciones rápidas.
+  Future<void> _loadMounted() async {
+    final nightId = widget.nightId;
+    if (nightId == null) return;
+    if (_canEditMount && _touched) return;
+    try {
+      final list = await Db.i.nightList(nightId);
+      final next = list?.mounted ?? const <int>{};
+      if (_sameIds(next, _checked)) return;
+      if (!mounted) return;
+      setState(() {
+        _checked
+          ..clear()
+          ..addAll(next);
+      });
+    } catch (_) {
+      // El plan sigue siendo válido aunque no se pueda leer el progreso.
+    }
+  }
+
+  bool _sameIds(Set<int> a, Set<int> b) =>
+      a.length == b.length && a.containsAll(b);
+
+  void _onNightChanged() {
+    if (!mounted || _canEditMount) return;
+    unawaited(_loadMounted());
   }
 
   void _setPreferFull(bool value) {
@@ -137,12 +188,37 @@ class _PlanScreenState extends State<PlanScreen> {
   }
 
   void _toggleLine(int? id, bool checked) {
-    if (id == null) return;
+    if (id == null || !_canEditMount) return;
+    _touched = true;
     setState(() {
       if (checked) {
         _checked.add(id);
       } else {
         _checked.remove(id);
+      }
+    });
+    _persistMounted();
+  }
+
+  /// Guarda el conjunto completo de marcados. Las escrituras se encadenan para
+  /// que dos pulsaciones rápidas no lleguen a la BD en orden distinto.
+  void _persistMounted() {
+    final nightId = widget.nightId;
+    if (nightId == null) return;
+    final ids = Set<int>.of(_checked);
+    _saveChain = _saveChain.then((_) async {
+      try {
+        await Db.i.setNightMounted(nightId, ids);
+        _saveFailed = false;
+      } catch (error) {
+        if (!mounted) return;
+        if (_saveFailed) return;
+        _saveFailed = true;
+        showAppSnack(
+          context,
+          'No se pudo guardar el montaje: ${describeDbError(error)}',
+          tone: AppTone.danger,
+        );
       }
     });
   }
@@ -211,22 +287,51 @@ class _PlanScreenState extends State<PlanScreen> {
       );
 
   Widget _checklist(List<_CheckLine> lines) {
+    final theme = Theme.of(context);
     final marked =
         lines.where((line) => _checked.contains(line.product.id)).length;
+    final progress = lines.isEmpty ? 0.0 : marked / lines.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(child: MutedText('$marked de ${lines.length} marcados')),
-            if (marked > 0)
+            Expanded(
+              child: MutedText(
+                _canEditMount
+                    ? '$marked de ${lines.length} marcados'
+                    : 'Montaje: $marked de ${lines.length} productos',
+              ),
+            ),
+            if (_canEditMount && marked > 0)
               TextButton.icon(
-                onPressed: () => setState(_checked.clear),
+                onPressed: () {
+                  _touched = true;
+                  setState(_checked.clear);
+                  _persistMounted();
+                },
                 icon: const Icon(Icons.restart_alt, size: 18),
                 label: const Text('Desmarcar todo'),
               ),
           ],
         ),
+        const SizedBox(height: AppSpacing.xs),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 6,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
+            color: progress >= 1
+                ? theme.colorScheme.tertiary
+                : theme.colorScheme.primary,
+          ),
+        ),
+        if (!_canEditMount) ...[
+          const SizedBox(height: AppSpacing.xs),
+          const MutedText(
+              'El manteni marca el montaje; aquí se actualiza solo.'),
+        ],
         const SizedBox(height: AppSpacing.sm),
         Card(
           margin: EdgeInsets.zero,
@@ -250,8 +355,9 @@ class _PlanScreenState extends State<PlanScreen> {
     final id = product.id;
     final checked = id != null && _checked.contains(id);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final editable = _canEditMount && id != null;
     return InkWell(
-      onTap: id == null ? null : () => _toggleLine(id, !checked),
+      onTap: editable ? () => _toggleLine(id, !checked) : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.xs,
@@ -263,7 +369,8 @@ class _PlanScreenState extends State<PlanScreen> {
           children: [
             Checkbox(
               value: checked,
-              onChanged: (value) => _toggleLine(id, value ?? false),
+              onChanged:
+                  editable ? (value) => _toggleLine(id, value ?? false) : null,
             ),
             _thumb(_productImage(product)),
             const SizedBox(width: AppSpacing.md),

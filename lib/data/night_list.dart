@@ -21,6 +21,13 @@ class NightList {
   /// Total de botellines de la lista.
   final int units;
 
+  /// Productos marcados como montados por el manteni.
+  final Set<int> mounted;
+
+  /// Productos de la lista que entran en el montaje de cajas (los botellines
+  /// de alcohol se montan aparte y no cuentan para este progreso).
+  final Set<int> mountable;
+
   const NightList({
     required this.id,
     required this.date,
@@ -30,7 +37,20 @@ class NightList {
     this.finalized = false,
     this.products = 0,
     this.units = 0,
+    this.mounted = const {},
+    this.mountable = const {},
   });
 
   String get title => 'Lista $listNo';
+
+  /// Productos del montaje ya marcados que siguen perteneciendo a la lista.
+  int get mountedCount => mounted.intersection(mountable).length;
+
+  /// Productos del montaje que hay que preparar.
+  int get mountTotal => mountable.length;
+
+  bool get mountComplete => mountTotal > 0 && mountedCount >= mountTotal;
+
+  /// Progreso entre 0 y 1. Una lista sin productos de montaje queda a 0.
+  double get mountProgress => mountTotal == 0 ? 0 : mountedCount / mountTotal;
 }

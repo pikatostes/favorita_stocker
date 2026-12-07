@@ -150,8 +150,12 @@ class _ListasScreenState extends State<ListasScreen> {
       '${list.units} botellines',
       if (list.finalized) 'finalizada',
     ];
+    final mountLabel = list.mountComplete
+        ? 'Montaje completo'
+        : 'Montaje ${list.mountedCount}/${list.mountTotal}';
     return ListTile(
       contentPadding: EdgeInsets.zero,
+      isThreeLine: list.mountTotal > 0,
       leading: CircleAvatar(
         backgroundColor: list.finalized
             ? theme.colorScheme.surfaceContainerHigh
@@ -170,7 +174,47 @@ class _ListasScreenState extends State<ListasScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      subtitle: Text(details.join(' · ')),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            details.join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (list.mountTotal > 0) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: list.mountProgress,
+                      minHeight: 6,
+                      backgroundColor:
+                          theme.colorScheme.surfaceContainerHighest,
+                      color: list.mountComplete
+                          ? theme.colorScheme.tertiary
+                          : theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  mountLabel,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: list.mountComplete
+                        ? theme.colorScheme.tertiary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
       trailing: PopupMenuButton<String>(
         tooltip: 'Acciones de ${list.title}',
         onSelected: (value) {

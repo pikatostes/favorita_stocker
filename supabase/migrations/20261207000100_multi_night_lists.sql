@@ -7,10 +7,18 @@
 --
 -- Cada lista conserva su propio consumo, su estado de finalizada y su hora de
 -- creación. Las listas ya existentes pasan a ser la «Lista 1» de su noche.
+--
+-- Incluye también el progreso de montaje por lista (`mounted_products`), que el
+-- manteni actualiza y el resto del equipo consulta en vivo.
 -- ============================================================================
 
 alter table public.night
   add column if not exists list_no int not null default 1;
+
+-- Productos que el manteni ya ha montado en esta lista. La app los usa para
+-- mostrar el progreso al resto del equipo; se guardan por lista, no por noche.
+alter table public.night
+  add column if not exists mounted_products bigint[] not null default '{}';
 
 do $$
 begin
@@ -227,6 +235,20 @@ begin
   from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) e
   where (e->>'quantity')::int > 0;
 
+  -- Al editar la lista, el montaje conserva solo los productos que siguen en
+  -- ella. Los que se quitan o se añaden de nuevo empiezan sin marcar.
+  update public.night n
+     set mounted_products = coalesce((
+           select array_agg(distinct pid)
+             from unnest(n.mounted_products) pid
+            where pid is not null
+              and pid in (
+                select (e->>'product_id')::bigint
+                  from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) e
+              )
+         ), '{}'::bigint[])
+   where n.id = v_night_id;
+
   return v_night_id;
 end $$;
 
@@ -259,6 +281,48 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
+-- set_night_mounted: guarda qué productos ya están montados en una lista
+--
+-- Sustituye el conjunto completo para que marcar/desmarcar sea idempotente y
+-- no dependa de leer antes. Cualquier producto que no pertenezca a la lista se
+-- ignora; el progreso se calcula en la app con los productos que sí entran en
+-- el montaje de cajas.
+-- ---------------------------------------------------------------------------
+
+drop function if exists public.set_night_mounted(bigint, bigint[]);
+
+create or replace function public.set_night_mounted(
+  p_night_id bigint,
+  p_products bigint[]
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_products bigint[];
+begin
+  if public.current_profile_id() is null then
+    raise exception 'Sesión no válida o cuenta desactivada';
+  end if;
+
+  if not exists (select 1 from public.night where id = p_night_id) then
+    raise exception 'Lista no encontrada';
+  end if;
+
+  select coalesce(array_agg(distinct pid), '{}'::bigint[])
+    into v_products
+    from unnest(coalesce(p_products, '{}'::bigint[])) pid
+    join public.consumption c
+      on c.night_id = p_night_id and c.product_id = pid;
+
+  update public.night
+     set mounted_products = v_products
+   where id = p_night_id;
+end $$;
+
+-- ---------------------------------------------------------------------------
 -- Permisos
 -- ---------------------------------------------------------------------------
 
@@ -270,7 +334,12 @@ grant execute on function public.save_night(date, text, jsonb, bigint)
 revoke all on function public.finalize_night(bigint) from public, anon;
 grant execute on function public.finalize_night(bigint) to authenticated;
 
--- Las dos RPC cambian de firma: PostgREST debe recargar la caché del esquema.
+revoke all on function public.set_night_mounted(bigint, bigint[])
+  from public, anon;
+grant execute on function public.set_night_mounted(bigint, bigint[])
+  to authenticated;
+
+-- Las RPC cambian de firma: PostgREST debe recargar la caché del esquema.
 notify pgrst, 'reload schema';
 
 -- Comprobación informativa: listas por noche y planta.

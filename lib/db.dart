@@ -513,15 +513,20 @@ class Db {
   /// Listas guardadas de un día de servicio, ordenadas por planta y número.
   Future<List<NightList>> nightListsForDate(String date) => _cached(
         key: 'nightLists:$date',
-        tables: nightTables,
+        tables: {...nightTables, ...productTables},
         load: () async {
+          final products = await this.products(includeDeleted: true);
+          final byId = {
+            for (final product in products)
+              if (product.id != null) product.id!: product,
+          };
           final rows = await _client
               .from('night')
               .select('id, date, floor, list_no, created_at, finalized_at, '
-                  'consumption(quantity)')
+                  'mounted_products, consumption(quantity, product_id)')
               .eq('date', date);
           final lists = <NightList>[
-            for (final row in rows) _nightListFromRow(row),
+            for (final row in rows) _nightListFromRow(row, byId),
           ]..sort((a, b) {
               final byFloor = a.floor.index.compareTo(b.floor.index);
               return byFloor != 0 ? byFloor : a.listNo.compareTo(b.listNo);
@@ -533,31 +538,54 @@ class Db {
   /// Una lista concreta con sus totales, o `null` si ya no existe.
   Future<NightList?> nightList(int nightId) => _cached(
         key: 'nightList:$nightId',
-        tables: nightTables,
+        tables: {...nightTables, ...productTables},
         load: () async {
+          final products = await this.products(includeDeleted: true);
+          final byId = {
+            for (final product in products)
+              if (product.id != null) product.id!: product,
+          };
           final row = await _client
               .from('night')
               .select('id, date, floor, list_no, created_at, finalized_at, '
-                  'consumption(quantity)')
+                  'mounted_products, consumption(quantity, product_id)')
               .eq('id', nightId)
               .maybeSingle();
-          return row == null ? null : _nightListFromRow(row);
+          return row == null ? null : _nightListFromRow(row, byId);
         },
       );
 
-  NightList _nightListFromRow(Map<String, dynamic> row) {
+  NightList _nightListFromRow(
+    Map<String, dynamic> row,
+    Map<int, Product> products,
+  ) {
     final consumption = row['consumption'];
-    var products = 0;
+    var productCount = 0;
     var units = 0;
+    final consumed = <int>{};
     if (consumption is List) {
       for (final line in consumption) {
         if (line is! Map) continue;
         final quantity = (line['quantity'] as num?)?.toInt() ?? 0;
         if (quantity <= 0) continue;
-        products++;
+        final productId = _productId(line['product_id']);
+        if (productId != null) consumed.add(productId);
+        productCount++;
         units += quantity;
       }
     }
+    final mounted = <int>{};
+    final mountedRaw = row['mounted_products'];
+    if (mountedRaw is List) {
+      for (final value in mountedRaw) {
+        final id = _productId(value);
+        if (id != null) mounted.add(id);
+      }
+    }
+    final mountable = <int>{
+      for (final id in consumed)
+        if (products[id] != null && !products[id]!.isBottle) id,
+    };
     final createdAt = row['created_at'] as String?;
     return NightList(
       id: row['id'] as int,
@@ -567,9 +595,33 @@ class Db {
       createdAt:
           (createdAt == null ? null : DateTime.tryParse(createdAt))?.toLocal(),
       finalized: row['finalized_at'] != null,
-      products: products,
+      products: productCount,
       units: units,
+      mounted: mounted,
+      mountable: mountable,
     );
+  }
+
+  int? _productId(Object? value) {
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
+
+  /// Sustituye los productos ya montados de una lista.
+  ///
+  /// Es idempotente: la app envía el conjunto completo cada vez que se marca o
+  /// desmarca una línea. La RPC descarta ids que no pertenezcan a la lista.
+  Future<void> setNightMounted(int nightId, Iterable<int> productIds) async {
+    try {
+      await _client.rpc('set_night_mounted', params: {
+        'p_night_id': nightId,
+        'p_products': productIds.toList(),
+      });
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+    _changed(const {'night'});
   }
 
   /// Filas crudas de consumo, opcionalmente filtradas por fecha y planta.
