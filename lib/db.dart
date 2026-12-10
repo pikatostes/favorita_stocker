@@ -6,6 +6,7 @@ import 'data/night_list.dart';
 import 'data/read_cache.dart';
 import 'incidents.dart';
 import 'models.dart';
+import 'notifications.dart';
 import 'schedule.dart';
 import 'shifts.dart';
 import 'tasks.dart';
@@ -140,6 +141,20 @@ class Db {
         callback: (_) => _changed({table}),
       );
     }
+    // Además de invalidar la caché, los turnos y las listas generan avisos
+    // para la campana y el navegador.
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'shift',
+      callback: NotificationsController.i.handleShiftChange,
+    );
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'night',
+      callback: NotificationsController.i.handleNightChange,
+    );
     _channel = channel;
     channel.subscribe();
   }
@@ -462,6 +477,9 @@ class Db {
     Map<int, int> qty, {
     int? nightId,
   }) async {
+    // El evento de Realtime llega también a este cliente; se marca la ventana
+    // para no avisarle de su propia confirmación.
+    NotificationsController.i.markOwnListSave();
     try {
       final result = await _client.rpc('save_night', params: {
         'p_date': date,
@@ -472,9 +490,13 @@ class Db {
         ],
         'p_night_id': nightId,
       });
+      // La ventana se alarga al confirmar: en redes lentas el evento puede
+      // llegar después de la respuesta de la RPC.
+      NotificationsController.i.markOwnListSave();
       _changed(const {'night', 'consumption', 'product'});
       return (result as num).toInt();
     } catch (error) {
+      NotificationsController.i.cancelOwnListSave();
       throw StateError(_friendly(error));
     }
   }

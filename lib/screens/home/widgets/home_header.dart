@@ -7,6 +7,7 @@ import '../../../schedule.dart';
 import '../../../shifts.dart';
 import '../../../widgets/app_logo.dart';
 import '../../../widgets/app_ui.dart';
+import '../../../widgets/notification_bell.dart';
 import '../../../widgets/user_avatar.dart';
 
 /// Cabecera del Inicio con el saludo, el estado del bar y la próxima excepción
@@ -76,6 +77,7 @@ class HomeHeader extends StatelessWidget {
                       children: [
                         const AppLogo(height: 26),
                         const Spacer(),
+                        const NotificationBell(),
                         avatar,
                       ],
                     ),
@@ -123,6 +125,8 @@ class HomeHeader extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.lg),
+                  const NotificationBell(),
+                  const SizedBox(width: AppSpacing.xs),
                   avatar,
                 ],
               );

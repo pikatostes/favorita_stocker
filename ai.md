@@ -67,6 +67,8 @@ lib/
   incidents.dart        Incidencias: IncidentCategory, IncidentStatus e Incident.
   tasks.dart            Tareas: TaskPriority, TaskStatus, TaskAssignee, BarTask y días de rutina.
   db.dart                Acceso a Supabase: singleton Db.i, vistas, RPC, Realtime y Auth.
+  notifications.dart     Avisos de la sesión: NotificationsController.i, detección de turnos publicados y listas confirmadas.
+  notifications/         Puente web de la Notification API (`web_notifications_web.dart`) + versión vacía para el resto de plataformas.
   seed.dart              Catálogo inicial (initialProducts) en código (referencia histórica).
   prediction.dart        Predictor.forecast(): previsión en 2 pasos (base + temporada + margen).
   planner.dart           Planner.build(): monta cajas y reparte en viajes.
@@ -129,6 +131,7 @@ lib/
     app_ui.dart          Componentes compartidos: AppSectionCard, MutedText, WarningLine, AppErrorState, AppStatsRow, snack y confirmación.
     shift_ui.dart        floorIcon, ShiftStatusChip y FloorShiftTabs (pestañas por planta).
     user_avatar.dart     Avatar compartido: foto de Storage o inicial de respaldo.
+    notification_bell.dart Campana de Inicio: badge de no leídos, listado de avisos y permiso del navegador.
     month_calendar.dart  Calendario mensual reutilizable.
     category_tabs.dart   Pestañas por categoría (reutilizado en Lista y Productos).
   img/                   Imágenes de productos/grupos referenciadas por ruta (assets).
@@ -207,6 +210,8 @@ test/                    Tests por módulo: models, planner, schedule, shifts, p
   para recargar (§8).
 - `Db.i.connectRealtime()` se llama al restaurar/iniciar sesión y abre un canal
   con `postgres_changes` sobre las tablas de la UI; `logout()` lo cierra.
+  En ese mismo canal, los eventos de `shift` y `night` se pasan a
+  `NotificationsController.i.handleShiftChange`/`handleNightChange` (§8).
 - Errores de PostgREST se traducen a mensajes en español con `_friendly`
   (permisos, duplicados, clave foránea, etc.).
 
@@ -535,12 +540,23 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   de mantenimiento (`AppUser.isMaintenance`) ve además, destacada al principio,
   una tarjeta con la última lista guardada (`Db.latestNight()`): indica la
   fecha y la planta, resume productos/botellines y abre `PlanScreen` con los
-  sueltos y las cajas completas reconstruidos. Es el sustituto provisional del
-  sistema de notificaciones. Los bar_maintainers (`AppUser.isBarMaintainer`)
-  ven `MaintainerTasksCard`, que carga aparte el listado de tareas y muestra
+  sueltos y las cajas completas reconstruidos.
+  Los bar_maintainers (`AppUser.isBarMaintainer`) ven `MaintainerTasksCard`,
+  que carga aparte el listado de tareas y muestra
   las rutinarias del día y las que tienen fecha límite hoy, con su estado,
   prioridad y personas asignadas; el botón «Ver tareas» cambia a la pestaña
   Tareas.
+- **Avisos (campana)**: `NotificationsController.i` (`lib/notifications.dart`)
+  es un `ChangeNotifier` global de sesión, sin persistencia. `AuthController`
+  lo arranca al restaurar/iniciar sesión y lo vacía al cerrar. Escucha los
+  eventos de Realtime que le pasa `Db`: un `shift` que pasa a `publicado` avisa
+  solo a su dueño (no repite si ya estaba publicado), y una `night` nueva o con
+  `confirmed_at` distinto avisa solo a mantenimiento y administradores. El
+  cliente que guarda con `Db.saveNight` abre una ventana de 8 s para no avisarse
+  a sí mismo. Cada aviso se guarda en el listado en memoria y, si el navegador
+  lo permite, se muestra también con la Notification API. `NotificationBell`
+  (cabecera de Inicio) muestra el badge de no leídos, abre el historial y pide
+  el permiso desde un gesto del usuario; fuera de web solo queda la campana.
 - **Recarga reactiva y caché**: `Db.i` guarda las lecturas en memoria
   (`data/read_cache.dart`). Cada consulta declara sus tablas de dependencia y
   solo se descarta cuando una de ellas cambia; así, volver a una pestaña o
@@ -691,6 +707,7 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `schedule_data_test.dart` | Agrupación `ScheduleData.byDate` y listas inmutables. |
 | `shift_overlap_test.dart` | Solapes de franjas (incluida la madrugada) y filtrado por persona. |
 | `read_cache_test.dart` | Reutilización, consultas concurrentes, invalidación por tabla y errores. |
+| `notifications_test.dart` | Detección de turnos publicados y listas confirmadas, destinatarios, ventana de guardado propio y ciclo de la campana. |
 | `lazy_tab_test.dart` | Construcción perezosa y conservación del estado de pestañas ya abiertas. |
 
 Convención: helpers `_p(...)`/`_product(...)` para construir objetos de prueba.
@@ -706,8 +723,9 @@ migraciones se validan con `pglast`/el SQL Editor y el script de importación.
 - `dart format` con 80 columnas de facto (el código existente las respeta).
 - Modelos inmutables (`final`), `copyWith` donde hace falta (`CrateType`).
 - Comentarios `///` con `[referencias]` a símbolos; explican **por qué**, no qué.
-- No introduces estado global fuera de `Db.i.version`; no añadas `ChangeNotifier`
-  por pantalla (regla: los datos cambian por escritura en BD).
+- No introduces estado global fuera de `Db.i.version` y de los servicios de
+  sesión (`AuthController`, `NotificationsController.i`); no añadas
+  `ChangeNotifier` por pantalla (regla: los datos cambian por escritura en BD).
 
 ## 11. Checklist antes de terminar un cambio
 
@@ -759,6 +777,14 @@ migraciones se validan con `pglast`/el SQL Editor y el script de importación.
 - **Configuración del horario**: `ShiftPlanConfig` no se guarda en Supabase; vive
   en `shiftPlanConfigNotifier` y se pierde al reiniciar. Si debe persistir, añade
   una tabla de una fila y cárgala al arrancar.
+- **Notificaciones web**: la Notification API solo existe en navegador y exige
+  un gesto del usuario para pedir permiso; el listado de la campana funciona
+  siempre. `web_notifications.dart` usa import condicional, así que no importes
+  `package:web` fuera de `web_notifications_web.dart`. Para que Realtime envíe
+  la fila anterior en los UPDATE, `shift` y `night` usan
+  `replica identity full` (migración 0025), que además añade
+  `night.confirmed_at` como señal de confirmación; sin esa migración, el aviso
+  de turno puede repetirse al editar y las listas solo se detectan por INSERT.
 - **Confirmación multidispositivo**: el estado `confirmado` ya se guarda en
   Supabase y se sincroniza por Realtime. Requiere que la publicación
   `supabase_realtime` incluya la tabla `shift` (lo hace la migración 0002).

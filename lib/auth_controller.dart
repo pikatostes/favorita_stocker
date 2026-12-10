@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'db.dart';
+import 'notifications.dart';
 import 'shifts.dart';
 
 /// Estado global de la sesión. La pantalla raíz escucha este controlador para
@@ -25,12 +26,15 @@ class AuthController extends ChangeNotifier {
     _authSubscription ??= Db.i.signedOut.listen((signedOut) {
       if (!signedOut || _user == null) return;
       _user = null;
+      NotificationsController.i.stop();
       unawaited(Db.i.disconnectRealtime());
       notifyListeners();
     });
 
-    _user = await Db.i.currentUser();
-    if (_user != null) {
+    final restored = await Db.i.currentUser();
+    _user = restored;
+    if (restored != null) {
+      NotificationsController.i.start(restored);
       await Db.i.connectRealtime();
     }
     notifyListeners();
@@ -42,6 +46,7 @@ class AuthController extends ChangeNotifier {
       final user = await Db.i.authenticate(email, password);
       if (user == null) return 'Email o contraseña incorrectos.';
       _user = user;
+      NotificationsController.i.start(user);
       await Db.i.connectRealtime();
       notifyListeners();
       return null;
@@ -60,12 +65,14 @@ class AuthController extends ChangeNotifier {
     required String password,
   }) async {
     try {
-      _user = await Db.i.registerUser(
+      final user = await Db.i.registerUser(
         name: name,
         surname: surname,
         email: email,
         password: password,
       );
+      _user = user;
+      NotificationsController.i.start(user);
       await Db.i.connectRealtime();
       notifyListeners();
       return null;
@@ -88,6 +95,7 @@ class AuthController extends ChangeNotifier {
       return;
     }
     _user = updated;
+    NotificationsController.i.start(updated);
     notifyListeners();
   }
 
@@ -130,6 +138,7 @@ class AuthController extends ChangeNotifier {
   Future<void> logout() async {
     await Db.i.logout();
     _user = null;
+    NotificationsController.i.stop();
     notifyListeners();
   }
 }
