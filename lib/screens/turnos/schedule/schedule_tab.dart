@@ -371,6 +371,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
           return ScheduleView(
             data: snapshot.data!,
             isAdmin: widget.isAdmin,
+            currentUserId: AuthController.i.user?.id,
             month: _month,
             selected: _selected,
             onSelectDay: (day) => setState(() => _selected = day),

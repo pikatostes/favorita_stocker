@@ -17,6 +17,10 @@ import 'generate_day_button.dart';
 class ScheduleView extends StatelessWidget {
   final ScheduleData data;
   final bool isAdmin;
+
+  /// Persona con la sesión activa. Su turno se resalta en la línea temporal.
+  final int? currentUserId;
+
   final DateTime month;
   final DateTime selected;
   final ValueChanged<DateTime> onSelectDay;
@@ -34,6 +38,7 @@ class ScheduleView extends StatelessWidget {
     super.key,
     required this.data,
     required this.isAdmin,
+    this.currentUserId,
     required this.month,
     required this.selected,
     required this.onSelectDay,
@@ -52,7 +57,18 @@ class ScheduleView extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final key = Schedule.fmt(day);
     final special = data.special[key];
-    if (data.shiftsFor(key).isNotEmpty) {
+    final shifts = data.shiftsFor(key);
+    if (shifts.isNotEmpty) {
+      // Un día con borradores pendientes se pinta en ámbar; cuando todo está
+      // publicado, en el azul principal.
+      final hasDraft = shifts.any((s) => s.status == ShiftStatus.draft);
+      if (hasDraft) {
+        return CalendarDayStyle(
+          fill: cs.secondaryContainer,
+          textColor: cs.onSecondaryContainer,
+          border: Border.all(color: cs.secondary, width: 1.2),
+        );
+      }
       return CalendarDayStyle(fill: cs.primary, textColor: cs.onPrimary);
     }
     if (special != null && !special.open) {
@@ -74,10 +90,11 @@ class ScheduleView extends StatelessWidget {
     final key = Schedule.fmt(day);
     final shifts = data.shiftsFor(key);
     if (shifts.isNotEmpty) {
+      final hasDraft = shifts.any((s) => s.status == ShiftStatus.draft);
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: cs.primaryContainer,
+          color: hasDraft ? cs.secondaryContainer : cs.primaryContainer,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
@@ -85,7 +102,7 @@ class ScheduleView extends StatelessWidget {
           style: TextStyle(
             fontSize: 8,
             height: 1.2,
-            color: cs.onPrimaryContainer,
+            color: hasDraft ? cs.onSecondaryContainer : cs.onPrimaryContainer,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -122,7 +139,11 @@ class ScheduleView extends StatelessWidget {
       spacing: 12,
       runSpacing: 6,
       children: [
-        item(dot(color: cs.primary), 'Con turnos'),
+        item(
+          dot(color: cs.secondaryContainer, border: cs.secondary),
+          'Borrador',
+        ),
+        item(dot(color: cs.primary), 'Publicado'),
         item(dot(border: cs.primary), 'Abre sin turnos'),
         item(dot(color: cs.errorContainer), 'Cerrado (excepción)'),
         item(
@@ -146,6 +167,7 @@ class ScheduleView extends StatelessWidget {
         users: data.assignableUsers,
         avatars: AppUser.avatarPaths(data.users),
         isAdmin: isAdmin,
+        currentUserId: currentUserId,
         onGenerateDay: canGenerate ? onGenerateDay : null,
         onPublishDay: isAdmin ? onPublishDay : null,
         onEdit: onEditShift,

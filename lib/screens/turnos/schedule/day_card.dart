@@ -20,6 +20,10 @@ class DayCard extends StatelessWidget {
   final List<AppUser> users;
   final Map<int, String?> avatars;
   final bool isAdmin;
+
+  /// Persona con la sesión activa; su turno se resalta en la línea temporal.
+  final int? currentUserId;
+
   final VoidCallback? onGenerateDay;
   final VoidCallback? onPublishDay;
   final ValueChanged<Shift> onEdit;
@@ -33,6 +37,7 @@ class DayCard extends StatelessWidget {
     required this.users,
     required this.avatars,
     required this.isAdmin,
+    this.currentUserId,
     this.onGenerateDay,
     this.onPublishDay,
     required this.onEdit,
@@ -197,6 +202,7 @@ class DayCard extends StatelessWidget {
                                 shifts: floorShifts,
                                 dayStartMin: dayStart?.startMin,
                                 avatars: avatars,
+                                currentUserId: currentUserId,
                                 onEdit: onEdit,
                                 onDelete: onDelete,
                               ),

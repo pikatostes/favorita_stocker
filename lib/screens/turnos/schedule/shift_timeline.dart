@@ -17,6 +17,9 @@ class ShiftTimeline extends StatelessWidget {
   final List<Shift> shifts;
   final Map<int, String?> avatars;
 
+  /// Persona con la sesión activa: su avatar y la franja que ocupa se resaltan.
+  final int? currentUserId;
+
   /// Entrada más temprana del día, en minutos desde medianoche.
   ///
   /// Si se indica, el eje empieza ahí aunque esa persona esté en otra planta.
@@ -32,6 +35,7 @@ class ShiftTimeline extends StatelessWidget {
     required this.shifts,
     this.dayStartMin,
     this.avatars = const {},
+    this.currentUserId,
     required this.onEdit,
     required this.onDelete,
   });
@@ -132,6 +136,8 @@ class ShiftTimeline extends StatelessWidget {
               b.userName.toLowerCase(),
             ),
       );
+    final containsCurrentUser = currentUserId != null &&
+        rowShifts.any((shift) => shift.userId == currentUserId);
 
     // La barra necesita un mínimo para que quepa al menos un avatar.
     const minBarWidth = _avatarSize + _barPadding * 2;
@@ -203,12 +209,20 @@ class ShiftTimeline extends StatelessWidget {
             width: barWidth,
             height: barHeight,
             child: Container(
+              key: containsCurrentUser
+                  ? const ValueKey('current-user-slot')
+                  : null,
               padding: const EdgeInsets.all(_barPadding),
               decoration: BoxDecoration(
-                color: cs.primaryContainer.withValues(alpha: 0.55),
+                color: containsCurrentUser
+                    ? cs.tertiaryContainer.withValues(alpha: 0.75)
+                    : cs.primaryContainer.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: cs.primary.withValues(alpha: 0.25),
+                  color: containsCurrentUser
+                      ? cs.tertiary
+                      : cs.primary.withValues(alpha: 0.25),
+                  width: containsCurrentUser ? 2 : 1,
                 ),
               ),
               child: Align(
@@ -221,6 +235,7 @@ class ShiftTimeline extends StatelessWidget {
                       _TimelineAvatar(
                         shift: shift,
                         avatarPath: avatars[shift.userId],
+                        isCurrentUser: shift.userId == currentUserId,
                         onTap: () => onEdit(shift),
                         onLongPress: () => onDelete(shift),
                       ),
@@ -240,12 +255,17 @@ class ShiftTimeline extends StatelessWidget {
 class _TimelineAvatar extends StatelessWidget {
   final Shift shift;
   final String? avatarPath;
+
+  /// El turno pertenece a la persona con la sesión activa.
+  final bool isCurrentUser;
+
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
   const _TimelineAvatar({
     required this.shift,
     this.avatarPath,
+    this.isCurrentUser = false,
     required this.onTap,
     required this.onLongPress,
   });
@@ -263,7 +283,8 @@ class _TimelineAvatar extends StatelessWidget {
     return Semantics(
       button: true,
       label: '${name.isEmpty ? 'Sin nombre' : name}, '
-          '${shift.timeLabel}, ${shift.status.label}',
+          '${shift.timeLabel}, ${shift.status.label}'
+          '${isCurrentUser ? ', tu turno' : ''}',
       child: GestureDetector(
         onTap: onTap,
         onLongPress: onLongPress,
@@ -277,13 +298,27 @@ class _TimelineAvatar extends StatelessWidget {
                 path: avatarPath,
                 name: name,
                 radius: ShiftTimeline._avatarSize / 2,
-                backgroundColor: cs.primaryContainer,
-                foregroundColor: cs.onPrimaryContainer,
+                backgroundColor:
+                    isCurrentUser ? cs.tertiaryContainer : cs.primaryContainer,
+                foregroundColor: isCurrentUser
+                    ? cs.onTertiaryContainer
+                    : cs.onPrimaryContainer,
                 textStyle: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              if (isCurrentUser)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: cs.tertiary, width: 2.5),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
                 right: -1,
                 bottom: -1,

@@ -4,6 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:stock_bar/data/schedule_data.dart';
 import 'package:stock_bar/models.dart';
 import 'package:stock_bar/screens/turnos/schedule/schedule_view.dart';
+import 'package:stock_bar/screens/turnos/schedule/shift_timeline.dart';
 import 'package:stock_bar/shifts.dart';
 
 ScheduleData _data({List<Shift> shifts = const []}) => ScheduleData(
@@ -25,9 +26,11 @@ Shift _shift({
   String userName = 'Ana',
   int startMin = 17 * 60,
   int endMin = 21 * 60,
+  String date = '2026-10-09',
+  ShiftStatus status = ShiftStatus.draft,
 }) =>
     Shift(
-      date: '2026-10-09',
+      date: date,
       userId: userId,
       userName: userName,
       position: JobPosition.camarero,
@@ -36,6 +39,7 @@ Shift _shift({
       startMin: startMin,
       endMin: endMin,
       breakMin: 0,
+      status: status,
     );
 
 Widget _view({
@@ -171,4 +175,70 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('distingue los días en borrador de los publicados', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _view(
+        isAdmin: true,
+        onGenerateDay: () {},
+        shifts: [
+          _shift(date: '2026-10-09'),
+          _shift(
+            date: '2026-10-16',
+            userId: 2,
+            userName: 'Luis',
+            status: ShiftStatus.published,
+          ),
+        ],
+      ),
+    );
+
+    final cs = Theme.of(tester.element(find.byType(ScheduleView))).colorScheme;
+    expect(_dayFill(tester, '9'), cs.secondaryContainer);
+    expect(_dayFill(tester, '16'), cs.primary);
+  });
+
+  testWidgets('resalta la franja del usuario con la sesión activa', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ShiftTimeline(
+            shifts: [
+              _shift(userId: 7, userName: 'Ana'),
+              _shift(userId: 8, userName: 'Luis'),
+            ],
+            currentUserId: 7,
+            onEdit: (_) {},
+            onDelete: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('current-user-slot')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'Ana.*tu turno')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(r'Luis.*tu turno')),
+      findsNothing,
+    );
+
+    semantics.dispose();
+  });
+}
+
+Color? _dayFill(WidgetTester tester, String label) {
+  final container = find
+      .ancestor(of: find.text(label), matching: find.byType(Container))
+      .first;
+  final decoration =
+      tester.widget<Container>(container).decoration as BoxDecoration?;
+  return decoration?.color;
 }
