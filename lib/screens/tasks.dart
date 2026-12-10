@@ -32,6 +32,7 @@ class _TasksScreenState extends State<TasksScreen> {
 
   AppUser? get _currentUser => AuthController.i.user;
   bool get _canManage => _currentUser?.canManageTasks == true;
+  DateTime get _today => DateUtils.dateOnly(DateTime.now());
 
   Future<_TasksData> _load() async {
     final tasksFuture = Db.i.tasks();
@@ -84,7 +85,7 @@ class _TasksScreenState extends State<TasksScreen> {
     if (_status != null) {
       visible = [
         for (final task in visible)
-          if (task.status == _status) task,
+          if (task.statusOn(_today) == _status) task,
       ];
     }
     if (_role != null) {
@@ -138,7 +139,7 @@ class _TasksScreenState extends State<TasksScreen> {
 
   Future<void> _changeStatus(BarTask task, TaskStatus status) async {
     final id = task.id;
-    if (id == null || task.status == status) return;
+    if (id == null || task.statusOn(_today) == status) return;
     try {
       await Db.i.setTaskStatus(id, status);
       if (!mounted) return;
@@ -215,10 +216,13 @@ class _TasksScreenState extends State<TasksScreen> {
       );
 
   Widget _summary(List<BarTask> tasks) {
-    final pending = tasks.where((t) => t.status == TaskStatus.pending).length;
+    final today = _today;
+    final pending =
+        tasks.where((t) => t.statusOn(today) == TaskStatus.pending).length;
     final inProgress =
-        tasks.where((t) => t.status == TaskStatus.inProgress).length;
-    final done = tasks.where((t) => t.status == TaskStatus.done).length;
+        tasks.where((t) => t.statusOn(today) == TaskStatus.inProgress).length;
+    final done =
+        tasks.where((t) => t.statusOn(today) == TaskStatus.done).length;
     if (tasks.isEmpty) return const SizedBox.shrink();
     return Wrap(
       spacing: AppSpacing.sm,
@@ -298,6 +302,7 @@ class _TasksScreenState extends State<TasksScreen> {
                   for (final task in visible) ...[
                     _TaskCard(
                       task: task,
+                      today: _today,
                       canManage: _canManage,
                       canChangeStatus:
                           _canManage || task.isAssignedTo(_currentUser?.id),
@@ -336,6 +341,7 @@ class _TasksScreenState extends State<TasksScreen> {
 
 class _TaskCard extends StatelessWidget {
   final BarTask task;
+  final DateTime today;
   final bool canManage;
   final bool canChangeStatus;
   final VoidCallback onEdit;
@@ -344,6 +350,7 @@ class _TaskCard extends StatelessWidget {
 
   const _TaskCard({
     required this.task,
+    required this.today,
     required this.canManage,
     required this.canChangeStatus,
     required this.onEdit,
@@ -382,6 +389,7 @@ class _TaskCard extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final overdue = task.isOverdue(DateTime.now());
+    final effective = task.statusOn(today);
 
     return Card(
       child: Padding(
@@ -396,15 +404,15 @@ class _TaskCard extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: task.status.isDone
+                    color: effective.isDone
                         ? theme.colorScheme.surfaceContainerHigh
                         : theme.colorScheme.primaryContainer,
                     borderRadius: BorderRadius.circular(AppRadii.md),
                   ),
                   child: Icon(
-                    _statusIcon(task.status),
+                    _statusIcon(effective),
                     size: 20,
-                    color: task.status.isDone
+                    color: effective.isDone
                         ? theme.colorScheme.onSurfaceVariant
                         : theme.colorScheme.onPrimaryContainer,
                   ),
@@ -418,7 +426,7 @@ class _TaskCard extends StatelessWidget {
                         task.title,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
-                          decoration: task.status.isDone
+                          decoration: effective.isDone
                               ? TextDecoration.lineThrough
                               : null,
                         ),
@@ -449,9 +457,9 @@ class _TaskCard extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 StatusPill(
-                  label: task.status.label,
-                  icon: _statusIcon(task.status),
-                  tone: _statusTone(task.status),
+                  label: effective.label,
+                  icon: _statusIcon(effective),
+                  tone: _statusTone(effective),
                   dense: true,
                 ),
               ],
@@ -515,7 +523,7 @@ class _TaskCard extends StatelessWidget {
                               Icon(
                                 _statusIcon(status),
                                 size: 18,
-                                color: status == task.status
+                                color: status == effective
                                     ? theme.colorScheme.primary
                                     : null,
                               ),
@@ -571,7 +579,8 @@ class _TaskDialogState extends State<_TaskDialog> {
   late final Set<int> _routineDays = {...?widget.task?.routineDays};
   late JobPosition _role = widget.task?.role ?? JobPosition.camarero;
   late TaskPriority _priority = widget.task?.priority ?? TaskPriority.normal;
-  late TaskStatus _status = widget.task?.status ?? TaskStatus.pending;
+  late TaskStatus _status =
+      widget.task?.statusOn(DateTime.now()) ?? TaskStatus.pending;
   late String? _dueDate = widget.task?.dueDate;
   late final Set<int> _selectedUserIds = {
     ...?widget.task?.assignedUserIds,

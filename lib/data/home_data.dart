@@ -117,10 +117,9 @@ class HomeData {
       users.where((user) => user.active).toList(growable: false);
 
   /// Usuarios activos que ya tienen un puesto asignado y pueden entrar en el
-  /// generador de horarios.
-  List<AppUser> get eligibleUsers => activeUsers
-      .where((user) => user.jobPosition != null)
-      .toList(growable: false);
+  /// generador de horarios. El bar maintainer queda fuera.
+  List<AppUser> get eligibleUsers =>
+      activeUsers.where((user) => user.canWorkShifts).toList(growable: false);
 
   bool get hasEligibleUsers => eligibleUsers.isNotEmpty;
 

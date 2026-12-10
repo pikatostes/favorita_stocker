@@ -175,6 +175,13 @@ class AppUser {
       jobPosition == JobPosition.barMaintainer ||
       role == UserRole.barMaintainer;
 
+  /// Puede entrar en el horario de turnos.
+  ///
+  /// El bar maintainer trabaja fuera del bar entre semana, así que nunca se le
+  /// asignan turnos aunque tenga un puesto en el catálogo.
+  bool get canWorkShifts =>
+      jobPosition != null && jobPosition != JobPosition.barMaintainer;
+
   /// Puede gestionar tareas: el administrador o un bar maintainer.
   bool get canManageTasks => role == UserRole.admin || isBarMaintainer;
 
@@ -739,10 +746,11 @@ class ShiftGenerator {
     return _sorted(out);
   }
 
-  /// Empleados que pueden recibir turnos: activos, con id y con puesto.
+  /// Empleados que pueden recibir turnos: activos, con id y que no sean
+  /// bar maintainer.
   static List<AppUser> _activeUsers(List<AppUser> users) => [
         for (final e in users)
-          if (e.active && e.id != null && e.jobPosition != null) e,
+          if (e.active && e.id != null && e.canWorkShifts) e,
       ];
 
   /// Agrupa a los empleados por su planta efectiva.

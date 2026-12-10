@@ -8,6 +8,7 @@ Map<String, Object?> _row({
   String routineDays = '',
   String? dueDate,
   String status = 'pendiente',
+  String? completedAt,
 }) =>
     {
       'id': 7,
@@ -24,7 +25,7 @@ Map<String, Object?> _row({
       'creator_name': 'Alejandro',
       'creator_surname': 'Ruiz',
       'created_at': '2026-12-02T10:00:00Z',
-      'completed_at': null,
+      'completed_at': completedAt,
     };
 
 const _assignee = TaskAssignee(
@@ -133,6 +134,28 @@ void main() {
     expect(dueToday.isDueOn(today), isTrue);
     expect(dueToday.isScheduledFor(today), isTrue);
     expect(dueTomorrow.isScheduledFor(today), isFalse);
+  });
+
+  test('una rutinaria solo está completada el día en que se marcó', () {
+    final monday = DateTime(2026, 12, 7, 10);
+    final task = BarTask(
+      title: 'Reponer botellines',
+      role: JobPosition.barMaintainer,
+      isRoutine: true,
+      routineDays: {1, 2, 3, 4, 5, 6, 7},
+      status: TaskStatus.done,
+      completedAt: monday,
+      createdAt: DateTime(2026, 12, 1),
+    );
+
+    expect(task.statusOn(monday), TaskStatus.done);
+    expect(task.isDoneOn(monday), isTrue);
+    expect(task.statusOn(DateTime(2026, 12, 8)), TaskStatus.pending);
+    expect(task.isDoneOn(DateTime(2026, 12, 8)), isFalse);
+
+    // Las tareas puntuales conservan su estado aunque pase el día.
+    final oneOff = task.copyWith(isRoutine: false, routineDays: const {});
+    expect(oneOff.statusOn(DateTime(2026, 12, 8)), TaskStatus.done);
   });
 
   test('una tarea necesita título, personas y día si es rutinaria', () {

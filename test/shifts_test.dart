@@ -111,6 +111,48 @@ void main() {
 
       expect(shifts, isEmpty);
     });
+
+    test('canWorkShifts excluye al bar maintainer', () {
+      expect(
+        const AppUser(name: 'A', jobPosition: JobPosition.camarero)
+            .canWorkShifts,
+        isTrue,
+      );
+      expect(
+        const AppUser(name: 'A', jobPosition: JobPosition.manteni)
+            .canWorkShifts,
+        isTrue,
+      );
+      expect(
+        const AppUser(name: 'A', jobPosition: JobPosition.barMaintainer)
+            .canWorkShifts,
+        isFalse,
+      );
+      expect(const AppUser(name: 'A').canWorkShifts, isFalse);
+    });
+
+    test('el bar maintainer nunca entra en el horario', () {
+      final shifts = ShiftGenerator.generateMonth(
+        month: DateTime(2026, 10),
+        users: [
+          _user(1, 'Ana', Floor.plantaBaja, opener: true),
+          _user(
+            2,
+            'Marta',
+            Floor.plantaBaja,
+            jobPosition: JobPosition.barMaintainer,
+          ),
+        ],
+        specialDays: const {},
+      );
+
+      expect(shifts, isNotEmpty);
+      expect(shifts.every((shift) => shift.userId == 1), isTrue);
+      expect(
+        shifts.every((shift) => shift.position != JobPosition.barMaintainer),
+        isTrue,
+      );
+    });
   });
 
   group('puesto editable', () {

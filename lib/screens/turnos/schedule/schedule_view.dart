@@ -143,7 +143,7 @@ class ScheduleView extends StatelessWidget {
       return DayCard(
         date: key,
         shifts: shifts,
-        users: data.users,
+        users: data.assignableUsers,
         avatars: AppUser.avatarPaths(data.users),
         isAdmin: isAdmin,
         onGenerateDay: canGenerate ? onGenerateDay : null,

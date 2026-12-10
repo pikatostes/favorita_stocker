@@ -95,5 +95,36 @@ void main() {
       expect(data.hasUsers, isTrue);
       expect(data.usersWithRole.map((user) => user.name), ['Luis']);
     });
+
+    test('el bar maintainer no se puede asignar a turnos', () {
+      final data = ScheduleData(
+        shifts: const [],
+        users: const [
+          AppUser(name: 'Luis', jobPosition: JobPosition.camarero),
+          AppUser(name: 'Marta', jobPosition: JobPosition.barMaintainer),
+          AppUser(name: 'Sin puesto'),
+        ],
+        special: const {},
+      );
+
+      expect(data.usersWithRole.map((user) => user.name), ['Luis']);
+      expect(
+        data.assignableUsers.map((user) => user.name),
+        ['Luis', 'Sin puesto'],
+      );
+    });
+
+    test('sin personal válido no se puede generar el horario', () {
+      final data = ScheduleData(
+        shifts: const [],
+        users: const [
+          AppUser(name: 'Marta', jobPosition: JobPosition.barMaintainer),
+        ],
+        special: const {},
+      );
+
+      expect(data.hasUsers, isFalse);
+      expect(data.usersWithRole, isEmpty);
+    });
   });
 }

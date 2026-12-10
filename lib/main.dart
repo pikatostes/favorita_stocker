@@ -33,7 +33,7 @@ Future<void> main() async {
   }
 
   await Supabase.initialize(
-    url: _supabaseUrl,
+    url: _supabaseUrl.replaceFirst(RegExp(r'/+$'), ''),
     publishableKey: _supabaseKey,
   );
   await AuthController.i.restore();

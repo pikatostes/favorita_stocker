@@ -70,7 +70,8 @@ class _MaintainerTasksCardState extends State<MaintainerTasksCard> {
         if (task.isScheduledFor(today)) task,
     ];
     tasks.sort((a, b) {
-      final status = _statusRank(a.status).compareTo(_statusRank(b.status));
+      final status = _statusRank(a.statusOn(today))
+          .compareTo(_statusRank(b.statusOn(today)));
       if (status != 0) return status;
       final priority = b.priority.index.compareTo(a.priority.index);
       if (priority != 0) return priority;
@@ -94,6 +95,7 @@ class _MaintainerTasksCardState extends State<MaintainerTasksCard> {
   Widget _taskRow(BarTask task, DateTime today) {
     final theme = Theme.of(context);
     final routine = task.isRoutineOn(today);
+    final effective = task.statusOn(today);
     final assignees = task.assignees
         .map((assignee) => assignee.name.trim())
         .where((name) => name.isNotEmpty)
@@ -126,7 +128,7 @@ class _MaintainerTasksCardState extends State<MaintainerTasksCard> {
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                     decoration:
-                        task.status.isDone ? TextDecoration.lineThrough : null,
+                        effective.isDone ? TextDecoration.lineThrough : null,
                   ),
                 ),
                 Text(
@@ -142,8 +144,8 @@ class _MaintainerTasksCardState extends State<MaintainerTasksCard> {
           ),
           const SizedBox(width: AppSpacing.sm),
           StatusPill(
-            label: task.status.label,
-            tone: _statusTone(task.status),
+            label: effective.label,
+            tone: _statusTone(effective),
             dense: true,
           ),
         ],

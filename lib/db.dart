@@ -1388,7 +1388,7 @@ class Db {
     ShiftPlanConfig config = const ShiftPlanConfig(),
   }) async {
     final users = (await this.users())
-        .where((user) => user.jobPosition != null)
+        .where((user) => user.canWorkShifts)
         .toList(growable: false);
     final special = await specialDays();
     final generated = ShiftGenerator.generateMonth(

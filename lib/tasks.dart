@@ -161,6 +161,28 @@ class BarTask {
   bool isRoutineOn(DateTime day) =>
       isRoutine && routineDays.contains(day.weekday);
 
+  /// Día local en que se completó la tarea, si se conoce.
+  DateTime? get completedDay {
+    final done = completedAt;
+    return done == null ? null : DateTime(done.year, done.month, done.day);
+  }
+
+  /// Estado efectivo de la tarea en [day].
+  ///
+  /// Las rutinarias se repiten cada día de la semana, así que la marca de
+  /// «completada» solo vale para el día en que se hizo: si se completó otro
+  /// día, para [day] vuelve a estar pendiente.
+  TaskStatus statusOn(DateTime day) {
+    if (!isRoutine || !status.isDone) return status;
+    final done = completedDay;
+    if (done == null) return status;
+    final target = DateTime(day.year, day.month, day.day);
+    return done == target ? status : TaskStatus.pending;
+  }
+
+  /// La tarea está completada para [day].
+  bool isDoneOn(DateTime day) => statusOn(day).isDone;
+
   /// La fecha límite cae en el día indicado.
   bool isDueOn(DateTime day) => dueDate == Schedule.fmt(day);
 
