@@ -68,8 +68,10 @@ function secretKey(): string {
 
 /** Decodifica base64url (formato de las claves VAPID de `web-push`). */
 function decodeBase64Url(value: string): Uint8Array {
-  const normalized = value.replaceAll('-', '+').replaceAll('_', '/')
-    .replace(/=+$/, '');
+  const normalized = value.replace(/\s+/g, '').replaceAll('-', '+').replaceAll(
+    '_',
+    '/',
+  ).replace(/=+$/, '');
   const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
   const binary = atob(padded);
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));

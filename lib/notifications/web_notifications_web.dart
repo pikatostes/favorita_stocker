@@ -13,15 +13,42 @@ enum WebNotificationPermission {
   denied,
 }
 
-/// Clave pública VAPID con la que el navegador crea la suscripción push.
+/// Clave pública VAPID tal como llega del build.
 ///
 /// Se inyecta al compilar:
 /// `flutter build web --dart-define=VAPID_PUBLIC_KEY=...`.
 /// Si está vacía, la app funciona solo con la campana y la Notification API.
-const String vapidPublicKey = String.fromEnvironment('VAPID_PUBLIC_KEY');
+const String _vapidPublicKeyRaw = String.fromEnvironment('VAPID_PUBLIC_KEY');
 
-/// `true` si la compilación incluye la clave pública VAPID.
-bool get pushNotificationsConfigured => vapidPublicKey.isNotEmpty;
+/// Longitud de una clave VAPID P-256 (65 bytes) en base64url sin padding.
+const int _vapidKeyLength = 87;
+
+/// Clave pública VAPID lista para `applicationServerKey`.
+///
+/// El navegador exige base64url **sin padding**; aquí se toleran espacios,
+/// saltos de línea, comillas, base64 estándar (`+`/`/`) y `=` finales, que son
+/// los errores habituales al copiar la clave en una variable de entorno.
+String get vapidPublicKey => normalizeVapidPublicKey(_vapidPublicKeyRaw);
+
+/// `true` si la compilación incluye una clave pública VAPID utilizable.
+bool get pushNotificationsConfigured =>
+    vapidPublicKey.length == _vapidKeyLength;
+
+/// Limpia y valida el formato de una clave VAPID pública.
+String normalizeVapidPublicKey(String raw) {
+  var key = raw.replaceAll(RegExp(r'\s'), '');
+  if (key.length >= 2) {
+    final first = key[0];
+    final last = key[key.length - 1];
+    if ((first == '"' && last == '"') || (first == "'" && last == "'")) {
+      key = key.substring(1, key.length - 1);
+    }
+  }
+  return key
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replaceAll(RegExp(r'=+$'), '');
+}
 
 /// Suscripción push del navegador actual.
 class WebPushSubscription {
@@ -103,7 +130,15 @@ void showWebNotification({
 /// localhost) y el permiso de notificaciones concedido. Devuelve `null` si la
 /// plataforma no lo permite o falta la clave VAPID.
 Future<WebPushSubscription?> subscribeToPush() async {
-  if (!pushNotificationsConfigured) return null;
+  if (!pushNotificationsConfigured) {
+    if (_vapidPublicKeyRaw.trim().isNotEmpty) {
+      debugPrint(
+        'Web Push: VAPID_PUBLIC_KEY no es válida (${vapidPublicKey.length} '
+        'caracteres; se esperan $_vapidKeyLength en base64url sin padding).',
+      );
+    }
+    return null;
+  }
   if (webNotificationPermission != WebNotificationPermission.granted) {
     return null;
   }
