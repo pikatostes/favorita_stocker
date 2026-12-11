@@ -209,9 +209,11 @@ class _PermissionTile extends StatelessWidget {
     }
 
     return switch (controller.permission) {
-      WebNotificationPermission.granted => const _PermissionLine(
+      WebNotificationPermission.granted => _PermissionLine(
           icon: Icons.check_circle_outline,
-          text: 'Avisos del navegador activados.',
+          text: controller.pushSupported
+              ? 'Avisos activados, incluso con la app cerrada.'
+              : 'Avisos del navegador activados mientras la app esté abierta.',
         ),
       WebNotificationPermission.denied => const _PermissionLine(
           icon: Icons.block_outlined,
@@ -226,8 +228,11 @@ class _PermissionTile extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'Activa los avisos del navegador para enterarte aunque estés '
-                'en otra pestaña.',
+                controller.pushSupported
+                    ? 'Activa los avisos para enterarte aunque la app esté '
+                        'cerrada.'
+                    : 'Activa los avisos del navegador para enterarte aunque '
+                        'estés en otra pestaña.',
                 style: muted,
               ),
             ),

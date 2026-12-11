@@ -45,3 +45,9 @@ enable_confirmations = false
 
 [functions.admin-users]
 verify_jwt = true
+
+# La llama un webhook de base de datos, no un usuario. La autenticación se hace
+# con `PUSH_WEBHOOK_SECRET` dentro de la función, así que se desactiva la
+# verificación JWT de plataforma (el webhook no envía un JWT de usuario).
+[functions.send-push]
+verify_jwt = false

@@ -7,6 +7,7 @@
 #
 #     SUPABASE_URL
 #     SUPABASE_PUBLISHABLE_KEY
+#     VAPID_PUBLIC_KEY          (opcional, para Web Push)
 #
 # Solo es la clave publicable. La clave secreta nunca se usa en el cliente.
 set -euo pipefail
@@ -15,6 +16,13 @@ if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_PUBLISHABLE_KEY:-}" ]; then
   echo "Faltan SUPABASE_URL y/o SUPABASE_PUBLISHABLE_KEY en las variables de entorno." >&2
   echo "Defínelas en Vercel → Settings → Environment Variables." >&2
   exit 1
+fi
+
+# Web Push es opcional: sin la clave pública la app funciona igual, pero los
+# avisos solo se ven con la app abierta.
+VAPID_DEFINE=()
+if [ -n "${VAPID_PUBLIC_KEY:-}" ]; then
+  VAPID_DEFINE=(--dart-define=VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY")
 fi
 
 # Si el paso de instalación clona el SDK dentro del repo, se usa esa copia;
@@ -26,4 +34,5 @@ fi
 
 "$FLUTTER_BIN" build web --release \
   --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-  --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+  --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+  "${VAPID_DEFINE[@]}"

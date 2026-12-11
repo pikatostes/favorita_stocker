@@ -13,9 +13,13 @@ variables del sistema.
 |---|---|
 | `SUPABASE_URL` | `https://<ref>.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_...` |
+| `VAPID_PUBLIC_KEY` | opcional: clave pública VAPID para Web Push |
 
 Solo la clave **publicable**. La clave secreta (`service_role` / `sb_secret_...`)
-no se usa nunca en el cliente.
+no se usa nunca en el cliente. Sin `VAPID_PUBLIC_KEY` la app sigue funcionando,
+pero los avisos solo aparecen con la app abierta (campana y Notification API).
+La clave VAPID privada se configura en Supabase, no en Vercel; consulta
+`supabase/README.md` → «Web Push».
 
 ## 2. Configuración del build
 

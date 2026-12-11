@@ -51,3 +51,4 @@ env.json
 !.env.example
 privado/
 .supabase/
+supabase/.temp/

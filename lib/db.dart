@@ -141,22 +141,41 @@ class Db {
         callback: (_) => _changed({table}),
       );
     }
-    // Además de invalidar la caché, los turnos y las listas generan avisos
-    // para la campana y el navegador.
-    channel.onPostgresChanges(
-      event: PostgresChangeEvent.all,
-      schema: 'public',
-      table: 'shift',
-      callback: NotificationsController.i.handleShiftChange,
-    );
-    channel.onPostgresChanges(
-      event: PostgresChangeEvent.all,
-      schema: 'public',
-      table: 'night',
-      callback: NotificationsController.i.handleNightChange,
-    );
+    // Los avisos se crean en el servidor (trigger) y llegan por `notification`,
+    // que Realtime filtra por RLS: cada usuario solo recibe los suyos. Si la
+    // migración 0026 todavía no está aplicada, se mantiene el modo de respaldo
+    // que detecta turnos y listas directamente en `shift` y `night`.
+    if (NotificationsController.i.persistenceAvailable) {
+      channel.onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'notification',
+        callback: NotificationsController.i.handleNotificationChange,
+      );
+    } else {
+      channel.onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'shift',
+        callback: NotificationsController.i.handleShiftChange,
+      );
+      channel.onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'night',
+        callback: NotificationsController.i.handleNightChange,
+      );
+    }
     _channel = channel;
-    channel.subscribe();
+    channel.subscribe((status, error) {
+      if (status == RealtimeSubscribeStatus.subscribed) {
+        debugPrint('Realtime: canal suscrito.');
+      } else if (error != null) {
+        debugPrint('Realtime: no se pudo suscribir ($status): $error');
+      } else {
+        debugPrint('Realtime: estado $status.');
+      }
+    });
   }
 
   Future<void> disconnectRealtime() async {

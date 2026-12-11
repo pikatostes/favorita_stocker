@@ -36,6 +36,25 @@ Dashboard → **SQL Editor** → **New query**. Pega y ejecuta, **en este orden*
 15. `supabase/migrations/20261117000100_alcohol_as_category.sql`
 16. `supabase/migrations/20261117000200_repair_save_product.sql`
 
+Después, en el mismo orden por nombre de archivo:
+
+- `20261119000100_multi_shift_per_day.sql` — varios turnos por día.
+- `20261124000100_job_position_and_floor.sql` — catálogo `floor` /
+  `job_position`, `profiles.floor`, `shift.position` y `user_view`.
+- `20261201000100_replace_day_shifts.sql` — `replace_day_shifts`: regenerar un
+  solo día sin tocar el resto del mes.
+- `20261202000100_tasks.sql` — tareas, asignaciones y sus RPC.
+- `20261202000200_publish_day.sql` — `publish_day`: publicar los borradores de un
+  día (`borrador` → `publicado`).
+- `20261207000100_multi_night_lists.sql` — varias listas por noche y planta,
+  montaje por lista y `finalize_night` / `set_night_mounted`.
+- `20261210000100_task_daily_completion.sql` — completado diario de rutinarias.
+- `20261210000200_notification_signals.sql` — `night.confirmed_at`,
+  `replica identity full` y `save_night` actualizado.
+- `20261210000300_notifications_push.sql` — avisos persistentes
+  (`notification`), suscripciones Web Push (`push_subscription`) y triggers que
+  crean los avisos de turno publicado y lista confirmada.
+
 La cuarta crea la columna `profiles.avatar_path`, la actualiza en `user_view`,
 el bucket público `avatars` (2 MB; JPEG/PNG/WebP), sus políticas de Storage y la
 RPC `set_own_avatar`. La quinta añade `night.floor`, cambia la unicidad a
@@ -92,7 +111,8 @@ order by table_name;
 
 Deben aparecer `category`, `box_type`, `product_group`, `subcategory`,
 `product`, `night`, `consumption`, `special_day`, `floor`, `job_position`,
-`profiles` y `shift` (además de las cuatro vistas `*_view`).
+`profiles`, `shift`, `tasks`, `task_assignment`, `incident`, `notification` y
+`push_subscription` (además de las vistas `*_view`).
 
 ### Catálogo inicial (opcional)
 
@@ -165,7 +185,82 @@ La clave **publicable** puede viajar al cliente. La clave **secreta**
 (`sb_secret_...` / `service_role`) no se usa nunca en Flutter ni se sube al
 repo.
 
-## 6. Importar la base antigua (opcional)
+## 6. Web Push (avisos con la app cerrada)
+
+La campana y la Notification API funcionan mientras hay una pestaña abierta,
+pero para recibir avisos con la app cerrada hace falta Web Push. La app ya
+registra el service worker `web/push/push-sw.js`; faltan las claves VAPID y el
+envío desde el servidor.
+
+Requisitos: la web debe servirse por **HTTPS** (o `localhost`) y el usuario debe
+conceder el permiso de notificaciones desde la campana.
+
+### 6.1 Generar las claves VAPID
+
+```powershell
+npx web-push generate-vapid-keys --json
+```
+
+Guarda `publicKey` y `privateKey`. La pública también se pasa al build.
+
+### 6.2 Configurar los secretos
+
+```powershell
+supabase secrets set `
+  VAPID_PUBLIC_KEY="<publicKey>" `
+  VAPID_PRIVATE_KEY="<privateKey>" `
+  VAPID_SUBJECT="mailto:tu@email.com" `
+  PUSH_WEBHOOK_SECRET="<cadena larga y aleatoria>"
+```
+
+`VAPID_SUBJECT` debe ser un contacto real (`mailto:` o una URL): lo usan los
+servicios push (Chrome, Firefox…) si hay problemas con la aplicación.
+
+### 6.3 Desplegar la Edge Function
+
+**Opción A — Dashboard:** **Edge Functions** → **Deploy a new function** →
+nombre `send-push` → pega `supabase/functions/send-push/index.ts` → **Deploy**.
+
+**Opción B — CLI:**
+
+```powershell
+supabase functions deploy send-push
+```
+
+### 6.4 Crear el webhook de base de datos
+
+Dashboard → **Database** → **Webhooks** → **Create a new hook**:
+
+- **Table:** `public.notification`
+- **Events:** `Insert`
+- **Type:** *Supabase Edge Function*
+- **Function:** `send-push`
+- **Method:** `POST`
+- **HTTP header:** `x-webhook-secret: <PUSH_WEBHOOK_SECRET>`
+
+Cada aviso insertado por los triggers se envía a los navegadores suscritos del
+destinatario. `notification.pushed_at` evita reenviarlo si el webhook reintenta;
+las suscripciones caducadas (404/410) se borran solas.
+
+Sin `PUSH_WEBHOOK_SECRET` la función responde con error y no envía nada. El
+secreto es obligatorio porque la verificación JWT de plataforma está desactivada
+(`verify_jwt = false` en `supabase/config.toml`): el webhook no lleva un JWT de
+usuario y se autentica con la cabecera `x-webhook-secret`. Si despliegas la
+función desde el dashboard, desactiva también **Verify JWT** en sus ajustes.
+
+Comprobación en **Edge Functions → send-push → Logs** tras guardar una lista o
+publicar un turno: debe aparecer la petición con `{ ok: true, sent: N }`.
+
+### 6.5 Compilar la app con la clave pública
+
+```powershell
+flutter build web --release --dart-define=VAPID_PUBLIC_KEY="<publicKey>"
+```
+
+Si se compila sin `VAPID_PUBLIC_KEY`, la app sigue funcionando con la campana y
+con notificaciones del navegador solo mientras está abierta.
+
+## 7. Importar la base antigua (opcional)
 
 Con la app antigua cerrada y una copia de `stock_bar.db`:
 

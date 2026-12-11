@@ -231,8 +231,69 @@ void main() {
     });
   });
 
+  group('appNoticeFromRow', () {
+    test('traduce los avisos guardados en el servidor', () {
+      final notice = appNoticeFromRow({
+        'id': 12,
+        'kind': 'shift_published',
+        'title': 'Turno publicado',
+        'body': 'Terraza · 21:00–04:00 · 11/12/2026',
+        'tag': 'shift-1',
+        'read_at': null,
+        'created_at': '2026-12-11T20:00:00Z',
+      });
+
+      expect(notice, isNotNull);
+      expect(notice!.id, 12);
+      expect(notice.isPersisted, isTrue);
+      expect(notice.kind, AppNoticeKind.shiftPublished);
+      expect(notice.read, isFalse);
+    });
+
+    test('marca como leído si read_at no es nulo y descarta tipos raros', () {
+      final read = appNoticeFromRow({
+        'id': 4,
+        'kind': 'list_confirmed',
+        'read_at': '2026-12-11T23:00:00Z',
+        'created_at': '2026-12-11T22:00:00Z',
+      });
+      expect(read?.read, isTrue);
+
+      expect(
+        appNoticeFromRow({'id': 5, 'kind': 'otra_cosa'}),
+        isNull,
+      );
+    });
+  });
+
   group('NotificationsController', () {
     tearDown(NotificationsController.i.stop);
+
+    test('inserta un aviso persistido y no lo duplica', () {
+      NotificationsController.i.start(
+        const AppUser(id: 7, name: 'Ana'),
+      );
+      final payload = _payload(
+        PostgresChangeEvent.insert,
+        {
+          'id': 33,
+          'kind': 'list_confirmed',
+          'title': 'Lista confirmada',
+          'body': 'Terraza · Lista 2 · 11/12/2026',
+          'tag': 'night-4-1765',
+          'read_at': null,
+          'created_at': '2026-12-11T23:00:00Z',
+        },
+        table: 'notification',
+      );
+
+      NotificationsController.i.handleNotificationChange(payload);
+      NotificationsController.i.handleNotificationChange(payload);
+
+      expect(NotificationsController.i.items, hasLength(1));
+      expect(NotificationsController.i.items.first.id, 33);
+      expect(NotificationsController.i.unreadCount, 1);
+    });
 
     test('un empleado no recibe avisos de listas', () {
       NotificationsController.i.start(

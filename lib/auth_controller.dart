@@ -35,6 +35,9 @@ class AuthController extends ChangeNotifier {
     _user = restored;
     if (restored != null) {
       NotificationsController.i.start(restored);
+      // Cargar los avisos guardados antes de abrir Realtime: así `Db` sabe si
+      // debe escuchar `notification` o el modo de respaldo.
+      await NotificationsController.i.refresh();
       await Db.i.connectRealtime();
     }
     notifyListeners();
@@ -47,6 +50,7 @@ class AuthController extends ChangeNotifier {
       if (user == null) return 'Email o contraseña incorrectos.';
       _user = user;
       NotificationsController.i.start(user);
+      await NotificationsController.i.refresh();
       await Db.i.connectRealtime();
       notifyListeners();
       return null;
@@ -73,6 +77,7 @@ class AuthController extends ChangeNotifier {
       );
       _user = user;
       NotificationsController.i.start(user);
+      await NotificationsController.i.refresh();
       await Db.i.connectRealtime();
       notifyListeners();
       return null;
@@ -96,6 +101,7 @@ class AuthController extends ChangeNotifier {
     }
     _user = updated;
     NotificationsController.i.start(updated);
+    await NotificationsController.i.refresh();
     notifyListeners();
   }
 
@@ -136,6 +142,9 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // Antes de cerrar la sesión: dar de baja este navegador de Web Push para
+    // que el dispositivo no siga recibiendo avisos de la cuenta.
+    await NotificationsController.i.forgetThisDevice();
     await Db.i.logout();
     _user = null;
     NotificationsController.i.stop();

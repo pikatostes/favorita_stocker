@@ -43,10 +43,11 @@ flutter run -d chrome --dart-define-from-file=env.json
 `--dart-define-from-file`. **Nunca** se usa la clave secreta en el cliente.
 
 **Despliegue web:** `vercel.json` usa `scripts/vercel_build.sh`, que compila con
-`--dart-define` a partir de las variables del proyecto. Los detalles (variables,
-protección de despliegues y errores típicos) están en `DESPLIEGUE.md`. Si la
-compilación no trae las claves, la app muestra una pantalla de aviso en vez de
-quedarse en blanco.
+`--dart-define` a partir de las variables del proyecto (incluida la
+`VAPID_PUBLIC_KEY` opcional para Web Push). Los detalles (variables, protección
+de despliegues y errores típicos) están en `DESPLIEGUE.md`. Si la compilación no
+trae las claves, la app muestra una pantalla de aviso en vez de quedarse en
+blanco.
 
 **Regla de oro:** antes de dar por bueno un cambio, ejecuta `flutter analyze` y
 `flutter test`. Si tocas lógica de dominio, **añade o ajusta tests** (ver §9).
@@ -67,8 +68,8 @@ lib/
   incidents.dart        Incidencias: IncidentCategory, IncidentStatus e Incident.
   tasks.dart            Tareas: TaskPriority, TaskStatus, TaskAssignee, BarTask y días de rutina.
   db.dart                Acceso a Supabase: singleton Db.i, vistas, RPC, Realtime y Auth.
-  notifications.dart     Avisos de la sesión: NotificationsController.i, detección de turnos publicados y listas confirmadas.
-  notifications/         Puente web de la Notification API (`web_notifications_web.dart`) + versión vacía para el resto de plataformas.
+  notifications.dart     Avisos: carga desde `notification`, campana, respaldo por Realtime, Web Push y detección de turnos/listas.
+  notifications/         Puente web de Notification API y Push (`web_notifications_web.dart`) + versión vacía para el resto de plataformas.
   seed.dart              Catálogo inicial (initialProducts) en código (referencia histórica).
   prediction.dart        Predictor.forecast(): previsión en 2 pasos (base + temporada + margen).
   planner.dart           Planner.build(): monta cajas y reparte en viajes.
@@ -131,7 +132,7 @@ lib/
     app_ui.dart          Componentes compartidos: AppSectionCard, MutedText, WarningLine, AppErrorState, AppStatsRow, snack y confirmación.
     shift_ui.dart        floorIcon, ShiftStatusChip y FloorShiftTabs (pestañas por planta).
     user_avatar.dart     Avatar compartido: foto de Storage o inicial de respaldo.
-    notification_bell.dart Campana de Inicio: badge de no leídos, listado de avisos y permiso del navegador.
+    notification_bell.dart Campana de Inicio: badge de no leídos, listado persistente y permiso del navegador / Web Push.
     month_calendar.dart  Calendario mensual reutilizable.
     category_tabs.dart   Pestañas por categoría (reutilizado en Lista y Productos).
   img/                   Imágenes de productos/grupos referenciadas por ruta (assets).
@@ -140,9 +141,12 @@ supabase/
   migrations/            Esquema, RLS/grants y RPC, en orden de timestamp.
   seed_catalog.sql       Catálogo inicial de ejemplo (productos y stock), idempotente.
   functions/admin-users/ Edge Function que crea/edita cuentas con la clave secreta.
+  functions/send-push/   Edge Function que envía por Web Push un aviso insertado.
 scripts/
   migrate_sqlite.py      Exporta la SQLite antigua e importa en Supabase (export/push/verify).
-  vercel_build.sh        Compila web pasando SUPABASE_URL y la clave publicable.
+  vercel_build.sh        Compila web pasando Supabase y la VAPID pública (Web Push).
+web/
+  push/push-sw.js        Service worker de Web Push (ámbito `/push/`, separado del de Flutter).
 vercel.json              Build de Vercel → scripts/vercel_build.sh, salida build/web.
 DESPLIEGUE.md            Puesta en marcha web (Vercel), variables y errores típicos.
 test/                    Tests por módulo: models, planner, schedule, shifts, product_entries, etc.
@@ -210,8 +214,10 @@ test/                    Tests por módulo: models, planner, schedule, shifts, p
   para recargar (§8).
 - `Db.i.connectRealtime()` se llama al restaurar/iniciar sesión y abre un canal
   con `postgres_changes` sobre las tablas de la UI; `logout()` lo cierra.
-  En ese mismo canal, los eventos de `shift` y `night` se pasan a
-  `NotificationsController.i.handleShiftChange`/`handleNightChange` (§8).
+  Si `notification` está disponible, el canal escucha sus INSERT y los pasa a
+  `NotificationsController.i.handleNotificationChange`; si la migración 0026
+  aún no está aplicada, cae al respaldo con eventos de `shift` y `night`
+  (`handleShiftChange`/`handleNightChange`, §8).
 - Errores de PostgREST se traducen a mensajes en español con `_friendly`
   (permisos, duplicados, clave foránea, etc.).
 
@@ -546,17 +552,31 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   las rutinarias del día y las que tienen fecha límite hoy, con su estado,
   prioridad y personas asignadas; el botón «Ver tareas» cambia a la pestaña
   Tareas.
-- **Avisos (campana)**: `NotificationsController.i` (`lib/notifications.dart`)
-  es un `ChangeNotifier` global de sesión, sin persistencia. `AuthController`
-  lo arranca al restaurar/iniciar sesión y lo vacía al cerrar. Escucha los
-  eventos de Realtime que le pasa `Db`: un `shift` que pasa a `publicado` avisa
-  solo a su dueño (no repite si ya estaba publicado), y una `night` nueva o con
-  `confirmed_at` distinto avisa solo a mantenimiento y administradores. El
-  cliente que guarda con `Db.saveNight` abre una ventana de 8 s para no avisarse
-  a sí mismo. Cada aviso se guarda en el listado en memoria y, si el navegador
-  lo permite, se muestra también con la Notification API. `NotificationBell`
-  (cabecera de Inicio) muestra el badge de no leídos, abre el historial y pide
-  el permiso desde un gesto del usuario; fuera de web solo queda la campana.
+- **Avisos (campana + Web Push)**: `NotificationsController.i`
+  (`lib/notifications.dart`) es un `ChangeNotifier` global de sesión.
+  `AuthController` lo arranca al restaurar/iniciar sesión, llama a `refresh()`
+  (carga los avisos guardados) y después abre Realtime; al cerrar sesión da de
+  baja el dispositivo de Web Push y vacía la campana. Los avisos se crean en el
+  servidor con triggers (migración 0026) y se guardan en `notification`: un
+  `shift` que pasa a `publicado` avisa solo a su dueño y un cambio de
+  `night.confirmed_at` avisa a mantenimiento y administradores, excluyendo a
+  quien acaba de guardar. Así no dependen de `old_record` ni de que la app esté
+  abierta. Realtime entrega los INSERT con RLS por destinatario; si la tabla no
+  existe, `Db` registra el modo de respaldo sobre `shift`/`night` (con la
+  ventana de 8 s de `Db.saveNight` para el guardado propio). Cada aviso se
+  muestra en la campana y, con permiso, como notificación del navegador.
+  `NotificationBell` (cabecera de Inicio) muestra el badge, abre el historial
+  (marca leído en Supabase) y pide el permiso desde un gesto del usuario.
+- **Web Push con la app cerrada**: al conceder el permiso, el cliente registra
+  `web/push/push-sw.js` (ámbito `/push/`) y guarda endpoint + claves en
+  `push_subscription` mediante la RPC `save_push_subscription` (reasigna el
+  endpoint a la cuenta de la sesión en tablets compartidos). Un webhook de base
+  de datos sobre `notification` llama a la Edge Function `send-push`, que relee
+  el aviso, envía el push VAPID a los navegadores del destinatario, borra las
+  suscripciones 404/410 y marca `pushed_at` para no repetir. La clave pública se
+  inyecta con `--dart-define=VAPID_PUBLIC_KEY`; sin ella la app solo usa la
+  campana y la Notification API mientras está abierta. Configuración completa en
+  `supabase/README.md` §6.
 - **Recarga reactiva y caché**: `Db.i` guarda las lecturas en memoria
   (`data/read_cache.dart`). Cada consulta declara sus tablas de dependencia y
   solo se descarta cuando una de ellas cambia; así, volver a una pestaña o
@@ -707,7 +727,7 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `schedule_data_test.dart` | Agrupación `ScheduleData.byDate` y listas inmutables. |
 | `shift_overlap_test.dart` | Solapes de franjas (incluida la madrugada) y filtrado por persona. |
 | `read_cache_test.dart` | Reutilización, consultas concurrentes, invalidación por tabla y errores. |
-| `notifications_test.dart` | Detección de turnos publicados y listas confirmadas, destinatarios, ventana de guardado propio y ciclo de la campana. |
+| `notifications_test.dart` | `appNoticeFromRow`, deduplicación de avisos persistidos, detección de turnos/listas (respaldo), destinatarios, ventana de guardado propio y ciclo de la campana. |
 | `lazy_tab_test.dart` | Construcción perezosa y conservación del estado de pestañas ya abiertas. |
 
 Convención: helpers `_p(...)`/`_product(...)` para construir objetos de prueba.
@@ -756,6 +776,8 @@ migraciones se validan con `pglast`/el SQL Editor y el script de importación.
 - **Web/Vercel**: `String.fromEnvironment` se resuelve al compilar. Sin
   `--dart-define` la app no ve las claves (muestra la pantalla «Falta configurar
   Supabase»); el build de Vercel está en `vercel.json` + `scripts/vercel_build.sh`.
+  `VAPID_PUBLIC_KEY` también se pasa ahí; si falta, Web Push queda desactivado
+  y solo funcionan la campana y la Notification API con la app abierta.
 - **Controllers en diálogos**: crea y destruye junto al diálogo (ver §8).
 - **Assets**: las imágenes se referencian por ruta `lib/img/...` y están declaradas
   en `pubspec.yaml`; un archivo inexistente cae al placeholder, no rompe.
@@ -777,14 +799,21 @@ migraciones se validan con `pglast`/el SQL Editor y el script de importación.
 - **Configuración del horario**: `ShiftPlanConfig` no se guarda en Supabase; vive
   en `shiftPlanConfigNotifier` y se pierde al reiniciar. Si debe persistir, añade
   una tabla de una fila y cárgala al arrancar.
-- **Notificaciones web**: la Notification API solo existe en navegador y exige
-  un gesto del usuario para pedir permiso; el listado de la campana funciona
-  siempre. `web_notifications.dart` usa import condicional, así que no importes
-  `package:web` fuera de `web_notifications_web.dart`. Para que Realtime envíe
-  la fila anterior en los UPDATE, `shift` y `night` usan
-  `replica identity full` (migración 0025), que además añade
-  `night.confirmed_at` como señal de confirmación; sin esa migración, el aviso
-  de turno puede repetirse al editar y las listas solo se detectan por INSERT.
+- **Notificaciones**: la campana funciona siempre y los avisos se guardan en
+  `notification` (migración 0025/0026). `web_notifications.dart` usa import
+  condicional, así que no importes `package:web` fuera de
+  `web_notifications_web.dart`. La entrega con la app cerrada es Web Push:
+  requiere HTTPS, permiso, `web/push/push-sw.js`, claves VAPID en la Edge
+  Function y la clave pública en el build. El webhook de `notification` se crea
+  en el dashboard (no hay migración posible sin la URL del proyecto). Si un
+  cambio toca `save_night`, conserva `confirmed_at = now()`: es la señal que
+  dispara el aviso y la que evita falsos positivos de `finalize_night` /
+  `set_night_mounted`.
+- **Migraciones de notificaciones**: 0025 añade `night.confirmed_at` y
+  `replica identity full` (ya no es imprescindible para los avisos, pero
+  mantiene el modo de respaldo); 0026 crea `notification`,
+  `push_subscription` y los triggers `notify_shift_published` /
+  `notify_list_confirmed`. Aplícalas en orden.
 - **Confirmación multidispositivo**: el estado `confirmado` ya se guarda en
   Supabase y se sincroniza por Realtime. Requiere que la publicación
   `supabase_realtime` incluya la tabla `shift` (lo hace la migración 0002).
