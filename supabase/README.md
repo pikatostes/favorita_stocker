@@ -286,6 +286,33 @@ flutter build web --release --dart-define=VAPID_PUBLIC_KEY="<publicKey>"
 Si se compila sin `VAPID_PUBLIC_KEY`, la app sigue funcionando con la campana y
 con notificaciones del navegador solo mientras está abierta.
 
+### 6.6 Volumen de avisos y retención
+
+Publicar un mes **no** crea un aviso por turno: los triggers de `shift` son de
+sentencia y agrupan todos los turnos de la misma operación en un único aviso por
+empleado (migración 0027). Publicar un mes con 90 turnos de 12 personas genera
+12 filas en `notification`, no 90. El cuerpo resume el rango de fechas y, si es
+un solo día, detalla cada turno:
+
+- `Turno publicado · Planta baja · 18:00–02:00 · 14/12/2026`
+- `2 turnos · Terraza · 18:00–02:00, Karaoke · 21:00–04:00 · 20/12/2026`
+- `15 turnos · del 01/12/2026 al 15/12/2026`
+
+Las listas confirmadas se avisan **una vez por lista**: el tag es
+`night-<id>-<list_no>` y el índice único `(user_id, tag)` con
+`on conflict do nothing` descarta los guardados posteriores. Editar una lista ya
+confirmada no repite el aviso; la campana conserva el original.
+
+Para limpiar avisos antiguos:
+
+```sql
+select public.purge_old_notifications(60);  -- borra los de más de 60 días
+```
+
+La migración lo programa a diario si `pg_cron` está instalado; si no, deja un
+aviso en el log y la función se puede llamar desde un cron externo. Solo
+`service_role` puede ejecutarla.
+
 ## 7. Importar la base antigua (opcional)
 
 Con la app antigua cerrada y una copia de `stock_bar.db`:

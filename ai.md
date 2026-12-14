@@ -557,11 +557,16 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   `AuthController` lo arranca al restaurar/iniciar sesión, llama a `refresh()`
   (carga los avisos guardados) y después abre Realtime; al cerrar sesión da de
   baja el dispositivo de Web Push y vacía la campana. Los avisos se crean en el
-  servidor con triggers (migración 0026) y se guardan en `notification`: un
-  `shift` que pasa a `publicado` avisa solo a su dueño y un cambio de
+  servidor con triggers (migraciones 0026 y 0027) y se guardan en `notification`:
+  un `shift` que pasa a `publicado` avisa solo a su dueño y un cambio de
   `night.confirmed_at` avisa a mantenimiento y administradores, excluyendo a
   quien acaba de guardar. Así no dependen de `old_record` ni de que la app esté
-  abierta. Realtime entrega los INSERT con RLS por destinatario; si la tabla no
+  abierta. Los triggers de turno son de sentencia: todos los turnos que publica
+  una misma operación (`publish_month`, `publish_day`) se agrupan en un único
+  aviso por empleado, y el índice único `(user_id, tag)` con `on conflict do
+  nothing` evita repetir avisos al volver a guardar la misma lista.
+  `purge_old_notifications` borra los avisos de más de 60 días (programable con
+  pg_cron). Realtime entrega los INSERT con RLS por destinatario; si la tabla no
   existe, `Db` registra el modo de respaldo sobre `shift`/`night` (con la
   ventana de 8 s de `Db.saveNight` para el guardado propio). Cada aviso se
   muestra en la campana y, con permiso, como notificación del navegador.
@@ -812,8 +817,12 @@ migraciones se validan con `pglast`/el SQL Editor y el script de importación.
 - **Migraciones de notificaciones**: 0025 añade `night.confirmed_at` y
   `replica identity full` (ya no es imprescindible para los avisos, pero
   mantiene el modo de respaldo); 0026 crea `notification`,
-  `push_subscription` y los triggers `notify_shift_published` /
-  `notify_list_confirmed`. Aplícalas en orden.
+  `push_subscription` y los triggers `notify_list_confirmed` /
+  `notify_shift_published`; 0027 sustituye este último por dos triggers de
+  sentencia (`notify_shifts_published_insert` / `notify_shifts_published_update`)
+  que agrupan los turnos publicados por empleado, cambia el tag de las listas a
+  `night-<id>-<list_no>` con índice único `(user_id, tag)` y añade
+  `purge_old_notifications`. Aplícalas en orden.
 - **Confirmación multidispositivo**: el estado `confirmado` ya se guarda en
   Supabase y se sincroniza por Realtime. Requiere que la publicación
   `supabase_realtime` incluya la tabla `shift` (lo hace la migración 0002).
