@@ -6,6 +6,7 @@ import '../../../data/schedule_data.dart';
 import '../../../data/schedule_repository.dart';
 import '../../../db.dart';
 import '../../../formats.dart';
+import '../../../notifications/notice_navigation.dart';
 import '../../../schedule.dart';
 import '../../../shifts.dart';
 import '../../../widgets/app_ui.dart';
@@ -23,7 +24,10 @@ import 'shift_dialog.dart';
 class ScheduleTab extends StatefulWidget {
   final bool isAdmin;
 
-  const ScheduleTab({super.key, required this.isAdmin});
+  /// Aviso de turno con la fecha que hay que mostrar al abrir la pestaña.
+  final NoticeTarget? notice;
+
+  const ScheduleTab({super.key, required this.isAdmin, this.notice});
 
   @override
   State<ScheduleTab> createState() => _ScheduleTabState();
@@ -32,8 +36,9 @@ class ScheduleTab extends StatefulWidget {
 class _ScheduleTabState extends State<ScheduleTab> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _selected = initialSelectedDay();
-  late Future<ScheduleData> _future = _load();
+  late Future<ScheduleData> _future;
   late final VoidCallback _stopWatching;
+  int _lastNoticeSeq = 0;
 
   Future<ScheduleData> _load() => ScheduleRepository.i.loadMonth(_month);
 
@@ -47,10 +52,47 @@ class _ScheduleTabState extends State<ScheduleTab> {
   @override
   void initState() {
     super.initState();
+    final notice = widget.notice;
+    if (notice != null &&
+        notice.area == NoticeArea.shifts &&
+        notice.seq != _lastNoticeSeq) {
+      final date = DateTime.tryParse(notice.date ?? '');
+      if (date != null) {
+        _lastNoticeSeq = notice.seq;
+        _month = DateTime(date.year, date.month);
+        _selected = DateTime(date.year, date.month, date.day);
+      }
+    }
+    _future = _load();
     _stopWatching = Db.i.watchTables(
       {'shift', 'special_day', ...Db.userTables},
       _reload,
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant ScheduleTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.notice?.seq != oldWidget.notice?.seq) {
+      _applyNotice(widget.notice);
+    }
+  }
+
+  /// Cambia mes y día seleccionados al día del aviso de turno.
+  void _applyNotice(NoticeTarget? notice) {
+    if (notice == null ||
+        notice.area != NoticeArea.shifts ||
+        notice.seq == _lastNoticeSeq) {
+      return;
+    }
+    final date = DateTime.tryParse(notice.date ?? '');
+    if (date == null) return;
+    setState(() {
+      _lastNoticeSeq = notice.seq;
+      _month = DateTime(date.year, date.month);
+      _selected = DateTime(date.year, date.month, date.day);
+      _future = _load();
+    });
   }
 
   @override

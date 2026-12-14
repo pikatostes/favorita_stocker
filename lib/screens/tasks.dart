@@ -4,6 +4,7 @@ import '../app_design.dart';
 import '../auth_controller.dart';
 import '../db.dart';
 import '../formats.dart';
+import '../notifications/notice_navigation.dart';
 import '../schedule.dart';
 import '../shifts.dart';
 import '../tasks.dart';
@@ -16,7 +17,10 @@ import '../widgets/user_avatar.dart';
 /// editarlas o borrarlas. El resto del equipo ve las que tiene asignadas y
 /// puede cambiar su estado.
 class TasksScreen extends StatefulWidget {
-  const TasksScreen({super.key});
+  /// Aviso de tarea que debe resaltar y mostrar su tarjeta al entrar.
+  final NoticeTarget? notice;
+
+  const TasksScreen({super.key, this.notice});
 
   @override
   State<TasksScreen> createState() => _TasksScreenState();
@@ -29,6 +33,11 @@ class _TasksScreenState extends State<TasksScreen> {
   JobPosition? _role;
   late Future<_TasksData> _future = _load();
   late final VoidCallback _stopWatching;
+  final ScrollController _scrollController = ScrollController();
+  final Map<int, GlobalKey> _taskKeys = {};
+  int? _highlightTaskId;
+  int _lastNoticeSeq = 0;
+  int _scrolledSeq = 0;
 
   AppUser? get _currentUser => AuthController.i.user;
   bool get _canManage => _currentUser?.canManageTasks == true;
@@ -65,11 +74,61 @@ class _TasksScreenState extends State<TasksScreen> {
       const {'tasks', 'task_assignment', 'profiles', 'job_position'},
       _reload,
     );
+    _applyNotice(widget.notice, initial: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant TasksScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.notice?.seq != oldWidget.notice?.seq) {
+      _applyNotice(widget.notice);
+    }
+  }
+
+  /// Limpia los filtros para que la tarea del aviso no quede oculta y la
+  /// resalta; el desplazamiento se hace cuando la lista ya está construida.
+  void _applyNotice(NoticeTarget? notice, {bool initial = false}) {
+    if (notice == null ||
+        notice.area != NoticeArea.tasks ||
+        notice.seq == _lastNoticeSeq) {
+      return;
+    }
+    _lastNoticeSeq = notice.seq;
+    if (initial) {
+      _status = null;
+      _role = null;
+      _highlightTaskId = notice.taskId;
+      return;
+    }
+    setState(() {
+      _status = null;
+      _role = null;
+      _highlightTaskId = notice.taskId;
+    });
+  }
+
+  /// Desplaza la lista hasta la tarea resaltada una sola vez por aviso.
+  void _scheduleScrollToHighlight() {
+    final id = _highlightTaskId;
+    if (id == null || _scrolledSeq == _lastNoticeSeq) return;
+    _scrolledSeq = _lastNoticeSeq;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = _taskKeys[id]?.currentContext;
+      if (context == null) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: 0.08,
+      );
+    });
   }
 
   @override
   void dispose() {
     _stopWatching();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -252,9 +311,11 @@ class _TasksScreenState extends State<TasksScreen> {
 
   Widget _content(_TasksData data) {
     final visible = _visibleTasks(data.tasks);
+    _scheduleScrollToHighlight();
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.lg,
@@ -300,15 +361,24 @@ class _TasksScreenState extends State<TasksScreen> {
                   )
                 else
                   for (final task in visible) ...[
-                    _TaskCard(
-                      task: task,
-                      today: _today,
-                      canManage: _canManage,
-                      canChangeStatus:
-                          _canManage || task.isAssignedTo(_currentUser?.id),
-                      onEdit: () => _openForm(data.users, task),
-                      onDelete: () => _delete(task),
-                      onStatus: (status) => _changeStatus(task, status),
+                    KeyedSubtree(
+                      key: task.id == null
+                          ? null
+                          : _taskKeys.putIfAbsent(
+                              task.id!,
+                              () => GlobalKey(),
+                            ),
+                      child: _TaskCard(
+                        task: task,
+                        today: _today,
+                        canManage: _canManage,
+                        highlighted: task.id == _highlightTaskId,
+                        canChangeStatus:
+                            _canManage || task.isAssignedTo(_currentUser?.id),
+                        onEdit: () => _openForm(data.users, task),
+                        onDelete: () => _delete(task),
+                        onStatus: (status) => _changeStatus(task, status),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
@@ -344,6 +414,7 @@ class _TaskCard extends StatelessWidget {
   final DateTime today;
   final bool canManage;
   final bool canChangeStatus;
+  final bool highlighted;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final ValueChanged<TaskStatus> onStatus;
@@ -356,6 +427,7 @@ class _TaskCard extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onStatus,
+    this.highlighted = false,
   });
 
   static IconData _priorityIcon(TaskPriority priority) => switch (priority) {
@@ -392,6 +464,18 @@ class _TaskCard extends StatelessWidget {
     final effective = task.statusOn(today);
 
     return Card(
+      color: highlighted
+          ? Color.alphaBlend(
+              theme.colorScheme.primary.withValues(alpha: 0.10),
+              theme.colorScheme.surfaceContainerLow,
+            )
+          : null,
+      shape: highlighted
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              side: BorderSide(color: theme.colorScheme.primary, width: 2),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(

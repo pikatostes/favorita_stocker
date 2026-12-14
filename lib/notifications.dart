@@ -4,88 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'formats.dart';
+import 'notifications/notice.dart';
+import 'notifications/notice_navigation.dart';
 import 'notifications/web_notifications.dart';
 import 'shifts.dart';
 
-/// Tipo de aviso que muestra la campana y, si hay permiso, el navegador.
-///
-/// [other] recoge cualquier tipo nuevo que esta versión de la app todavía no
-/// conoce: se muestra igualmente con su título y cuerpo en vez de perderse.
-enum AppNoticeKind {
-  shiftPublished,
-  shiftChanged,
-  shiftCancelled,
-  shiftAssigned,
-  listConfirmed,
-  taskAssigned,
-  taskUrgent,
-  taskCompleted,
-  incidentCreated,
-  incidentResolved,
-  nightFinalized,
-  stockLow,
-  stockOut,
-  other,
-}
-
-/// Aviso de la campana.
-///
-/// Cuando viene de la tabla `notification`, [id] es el id del servidor y el
-/// aviso sobrevive al cierre de la app. Los avisos de respaldo (sin migración
-/// aplicada) usan un id negativo y viven solo en memoria.
-class AppNotice {
-  final int id;
-  final AppNoticeKind kind;
-  final String title;
-  final String body;
-  final DateTime createdAt;
-  final bool read;
-  final String? tag;
-
-  const AppNotice({
-    required this.id,
-    required this.kind,
-    required this.title,
-    required this.body,
-    required this.createdAt,
-    this.read = false,
-    this.tag,
-  });
-
-  /// `true` si el aviso está guardado en Supabase.
-  bool get isPersisted => id > 0;
-
-  AppNotice copyWith({bool? read}) => AppNotice(
-        id: id,
-        kind: kind,
-        title: title,
-        body: body,
-        createdAt: createdAt,
-        read: read ?? this.read,
-        tag: tag,
-      );
-}
-
-/// Convierte una fila de `public.notification` en un aviso de la campana.
-///
-/// Acepta tanto la columna nueva `notification_kind` como la antigua `kind`
-/// para que la app siga funcionando mientras se aplica la migración 0028.
-AppNotice? appNoticeFromRow(Map<String, dynamic> row) {
-  final id = _asInt(row['id']);
-  if (id == null) return null;
-  final kind = _kindFromDb(row['notification_kind'] ?? row['kind']);
-
-  final createdAt = DateTime.tryParse(row['created_at'] as String? ?? '');
-  return AppNotice(
-    id: id,
-    kind: kind,
-    title: row['title'] as String? ?? _defaultTitle(kind),
-    body: row['body'] as String? ?? '',
-    createdAt: (createdAt ?? DateTime.now()).toLocal(),
-    read: row['read_at'] != null,
-    tag: row['tag'] as String?,
-  );
-}
+export 'notifications/notice.dart';
 
 /// Datos del turno recién publicado que interesan al empleado.
 class PublishedShiftNotice {
@@ -201,40 +125,6 @@ int? _asInt(Object? value) {
   if (value is String) return int.tryParse(value);
   return null;
 }
-
-AppNoticeKind _kindFromDb(Object? value) => switch (value) {
-      'shift_published' => AppNoticeKind.shiftPublished,
-      'shift_changed' => AppNoticeKind.shiftChanged,
-      'shift_cancelled' => AppNoticeKind.shiftCancelled,
-      'shift_assigned' => AppNoticeKind.shiftAssigned,
-      'list_confirmed' => AppNoticeKind.listConfirmed,
-      'task_assigned' => AppNoticeKind.taskAssigned,
-      'task_urgent' => AppNoticeKind.taskUrgent,
-      'task_completed' => AppNoticeKind.taskCompleted,
-      'incident_created' => AppNoticeKind.incidentCreated,
-      'incident_resolved' => AppNoticeKind.incidentResolved,
-      'night_finalized' => AppNoticeKind.nightFinalized,
-      'stock_low' => AppNoticeKind.stockLow,
-      'stock_out' => AppNoticeKind.stockOut,
-      _ => AppNoticeKind.other,
-    };
-
-String _defaultTitle(AppNoticeKind kind) => switch (kind) {
-      AppNoticeKind.shiftPublished => 'Turno publicado',
-      AppNoticeKind.shiftChanged => 'Turno modificado',
-      AppNoticeKind.shiftCancelled => 'Turno cancelado',
-      AppNoticeKind.shiftAssigned => 'Turno asignado',
-      AppNoticeKind.listConfirmed => 'Lista confirmada',
-      AppNoticeKind.taskAssigned => 'Nueva tarea',
-      AppNoticeKind.taskUrgent => 'Tarea urgente',
-      AppNoticeKind.taskCompleted => 'Tarea completada',
-      AppNoticeKind.incidentCreated => 'Nueva incidencia',
-      AppNoticeKind.incidentResolved => 'Incidencia resuelta',
-      AppNoticeKind.nightFinalized => 'Jornada finalizada',
-      AppNoticeKind.stockLow => 'Stock bajo',
-      AppNoticeKind.stockOut => 'Producto agotado',
-      AppNoticeKind.other => 'Aviso',
-    };
 
 /// Quién recibe los avisos de listas confirmadas: mantenimiento y admins.
 bool canReceiveListNotices(AppUser? user) =>
@@ -446,6 +336,10 @@ class NotificationsController extends ChangeNotifier {
           '${formatMinutes(notice.startMin)}–${formatMinutes(notice.endMin)} · '
           '${formatShortDateIso(notice.date)}',
       tag: 'shift-${notice.shiftId}-${notice.startMin}-${notice.endMin}',
+      data: {
+        'shift_id': notice.shiftId,
+        'date': notice.date,
+      },
     );
   }
 
@@ -465,6 +359,11 @@ class NotificationsController extends ChangeNotifier {
       body: '${notice.floor.label} · Lista ${notice.listNo} · '
           '${formatShortDateIso(notice.date)}',
       tag: 'night-${notice.nightId}-${notice.confirmedAt ?? notice.date}',
+      data: {
+        'night_id': notice.nightId,
+        'date': notice.date,
+        'list_no': notice.listNo,
+      },
     );
   }
 
@@ -473,6 +372,7 @@ class NotificationsController extends ChangeNotifier {
     required String title,
     required String body,
     required String tag,
+    Map<String, dynamic> data = const {},
   }) {
     final notice = AppNotice(
       id: _nextLocalId--,
@@ -481,6 +381,7 @@ class NotificationsController extends ChangeNotifier {
       body: body,
       createdAt: DateTime.now(),
       tag: tag,
+      data: data,
     );
     _items.insert(0, notice);
     if (_items.length > _maxNotices) _items.removeLast();
@@ -495,6 +396,9 @@ class NotificationsController extends ChangeNotifier {
       // El mismo tag que envía la Edge Function hace que la notificación local
       // y la push se sustituyan en vez de duplicarse.
       tag: notice.isPersisted ? 'notice-${notice.id}' : notice.tag,
+      // Al pinchar la notificación del navegador, la app abre la pantalla
+      // relacionada con el aviso.
+      url: noticeWebUrl(notice),
     );
   }
 

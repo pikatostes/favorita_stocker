@@ -339,6 +339,8 @@ begin
     'shift-assigned-' || n.user_id || '-' || v_stamp || '-' || count(*),
     jsonb_build_object(
       'count', count(*),
+      'first_date', min(n.date),
+      'last_date', max(n.date),
       'shift_ids', jsonb_agg(n.id order by n.date, n.start_min)
     )
   from new_rows n

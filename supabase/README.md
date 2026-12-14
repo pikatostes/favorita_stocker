@@ -368,6 +368,17 @@ Detalles de comportamiento:
   (p. ej. `2 productos: Ginebra, Ron`) y como máximo se repite una vez al día
   por producto/nivel. Solo se vigila `product.unit_in_stock`, no el stock de
   terraza.
+- **Navegación al tocar un aviso**: la campana usa el `jsonb` `data` de la
+  notificación. Los avisos de turno llevan a la pestaña Turnos con el día
+  seleccionado; los de lista o jornada finalizada abren directamente
+  `RegistroScreen` de esa lista; los de tarea o incidencia abren su pantalla y
+  resaltan el elemento; los de stock llevan a Inventario (para mantenimiento,
+  en modo solo lectura). En Web Push el destino viaja en la URL relativa que
+  añade `send-push` (`?aviso=turnos&fecha=...`, `?aviso=lista&id=...`,
+  `?aviso=tareas&id=...`, `?aviso=incidencias&id=...`, `?aviso=stock`) y
+  `push-sw.js` la abre o navega a ella; `HomeScreen` la interpreta al arrancar.
+  La notificación local del navegador (con la app abierta) usa la misma ruta al
+  pincharla.
 
 ## 7. Importar la base antigua (opcional)
 

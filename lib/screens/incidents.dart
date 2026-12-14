@@ -23,10 +23,15 @@ class IncidentsScreen extends StatefulWidget {
   /// incidencia» desde Inicio).
   final bool startNew;
 
+  /// Incidencia que se resalta y a la que se desplaza la lista al abrirse
+  /// desde un aviso.
+  final int? focusIncidentId;
+
   const IncidentsScreen({
     super.key,
     this.embedded = false,
     this.startNew = false,
+    this.focusIncidentId,
   });
 
   @override
@@ -39,6 +44,10 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
   IncidentStatus? _status;
   late Future<List<Incident>> _future = _load();
   late final VoidCallback _stopWatching;
+  final ScrollController _scrollController = ScrollController();
+  final Map<int, GlobalKey> _incidentKeys = {};
+  int? _focusIncidentId;
+  bool _scrolledToFocus = false;
 
   bool get _isAdmin => AuthController.i.user?.role == UserRole.admin;
   int? get _currentUserId => AuthController.i.user?.id;
@@ -74,6 +83,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
   @override
   void initState() {
     super.initState();
+    _focusIncidentId = widget.focusIncidentId;
     _stopWatching = Db.i.watchTables(const {'incident'}, _reload);
     if (widget.startNew) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -83,8 +93,36 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant IncidentsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusIncidentId != oldWidget.focusIncidentId) {
+      _scrolledToFocus = false;
+      setState(() => _focusIncidentId = widget.focusIncidentId);
+    }
+  }
+
+  /// Desplaza la lista hasta la incidencia resaltada una sola vez.
+  void _scheduleScrollToFocus() {
+    final id = _focusIncidentId;
+    if (id == null || _scrolledToFocus) return;
+    _scrolledToFocus = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = _incidentKeys[id]?.currentContext;
+      if (context == null) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: 0.08,
+      );
+    });
+  }
+
+  @override
   void dispose() {
     _stopWatching();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -272,9 +310,12 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
     );
   }
 
-  Widget _content(List<Incident> incidents) => RefreshIndicator(
+  Widget _content(List<Incident> incidents) {
+    _scheduleScrollToFocus();
+    return RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
+          controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             widget.embedded ? AppSpacing.md : AppSpacing.lg,
@@ -319,13 +360,23 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                     )
                   else
                     for (final incident in incidents) ...[
-                      _IncidentCard(
-                        incident: incident,
-                        isAdmin: _isAdmin,
-                        canEdit: _isAdmin || incident.canEdit(_currentUserId),
-                        onEdit: () => _openForm(incident),
-                        onDelete: () => _delete(incident),
-                        onStatus: (status) => _changeStatus(incident, status),
+                      KeyedSubtree(
+                        key: incident.id == null
+                            ? null
+                            : _incidentKeys.putIfAbsent(
+                                incident.id!,
+                                () => GlobalKey(),
+                              ),
+                        child: _IncidentCard(
+                          incident: incident,
+                          isAdmin: _isAdmin,
+                          canEdit: _isAdmin || incident.canEdit(_currentUserId),
+                          highlighted: incident.id == _focusIncidentId,
+                          onEdit: () => _openForm(incident),
+                          onDelete: () => _delete(incident),
+                          onStatus: (status) =>
+                              _changeStatus(incident, status),
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
@@ -335,6 +386,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
           ],
         ),
       );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -368,6 +420,7 @@ class _IncidentCard extends StatelessWidget {
   final Incident incident;
   final bool isAdmin;
   final bool canEdit;
+  final bool highlighted;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final ValueChanged<IncidentStatus> onStatus;
@@ -379,6 +432,7 @@ class _IncidentCard extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onStatus,
+    this.highlighted = false,
   });
 
   static final DateFormat _dateFormat = DateFormat("d MMM yyyy · HH:mm", 'es');
@@ -392,6 +446,18 @@ class _IncidentCard extends StatelessWidget {
     final canDelete = isAdmin || canEdit;
 
     return Card(
+      color: highlighted
+          ? Color.alphaBlend(
+              theme.colorScheme.primary.withValues(alpha: 0.10),
+              theme.colorScheme.surfaceContainerLow,
+            )
+          : null,
+      shape: highlighted
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              side: BorderSide(color: theme.colorScheme.primary, width: 2),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(

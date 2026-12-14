@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../notifications/notice_navigation.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/lazy_tab.dart';
 import '../incidents.dart';
@@ -20,43 +22,93 @@ enum AdminTab {
 
 /// Zona de administración: agrupa Calendario, Productos, Inventario e
 /// Incidencias en una sola pestaña principal, con pestañas internas.
-class AdminScreen extends StatelessWidget {
-  const AdminScreen({super.key});
+class AdminScreen extends StatefulWidget {
+  /// Aviso de stock que debe abrir directamente el Inventario.
+  final NoticeTarget? notice;
+
+  const AdminScreen({super.key, this.notice});
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-        length: AdminTab.values.length,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const AppLogo(),
-            bottom: TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [
-                for (final tab in AdminTab.values) Tab(text: tab.label),
-              ],
-            ),
-          ),
-          body: TabBarView(
-            children: [
-              LazyTab(
-                index: AdminTab.calendar.index,
-                builder: (_) => const CalendarioScreen(embedded: true),
-              ),
-              LazyTab(
-                index: AdminTab.products.index,
-                builder: (_) => const ProductosScreen(embedded: true),
-              ),
-              LazyTab(
-                index: AdminTab.inventory.index,
-                builder: (_) => const InventarioScreen(embedded: true),
-              ),
-              LazyTab(
-                index: AdminTab.incidents.index,
-                builder: (_) => const IncidentsScreen(embedded: true),
-              ),
+  State<AdminScreen> createState() => _AdminScreenState();
+}
+
+class _AdminScreenState extends State<AdminScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  int _lastNoticeSeq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final notice = widget.notice;
+    final openInventory = notice != null && notice.area == NoticeArea.inventory;
+    if (openInventory) _lastNoticeSeq = notice.seq;
+    _tabs = TabController(
+      length: AdminTab.values.length,
+      vsync: this,
+      initialIndex:
+          openInventory ? AdminTab.inventory.index : AdminTab.calendar.index,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final notice = widget.notice;
+    if (notice == null ||
+        notice.area != NoticeArea.inventory ||
+        notice.seq == _lastNoticeSeq) {
+      return;
+    }
+    _lastNoticeSeq = notice.seq;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tabs.animateTo(AdminTab.inventory.index);
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: const AppLogo(),
+          bottom: TabBar(
+            controller: _tabs,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              for (final tab in AdminTab.values) Tab(text: tab.label),
             ],
           ),
+        ),
+        body: TabBarView(
+          controller: _tabs,
+          children: [
+            LazyTab(
+              index: AdminTab.calendar.index,
+              controller: _tabs,
+              builder: (_) => const CalendarioScreen(embedded: true),
+            ),
+            LazyTab(
+              index: AdminTab.products.index,
+              controller: _tabs,
+              builder: (_) => const ProductosScreen(embedded: true),
+            ),
+            LazyTab(
+              index: AdminTab.inventory.index,
+              controller: _tabs,
+              builder: (_) => const InventarioScreen(embedded: true),
+            ),
+            LazyTab(
+              index: AdminTab.incidents.index,
+              controller: _tabs,
+              builder: (_) => const IncidentsScreen(embedded: true),
+            ),
+          ],
         ),
       );
 }

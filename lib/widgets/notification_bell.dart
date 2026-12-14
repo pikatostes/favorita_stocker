@@ -13,7 +13,11 @@ import 'app_ui.dart';
 /// Muestra el número de avisos sin leer y abre el listado en un diálogo. Desde
 /// ahí también se puede conceder el permiso de notificaciones del navegador.
 class NotificationBell extends StatefulWidget {
-  const NotificationBell({super.key});
+  /// Se llama al tocar un aviso, después de cerrar el listado, para llevar al
+  /// usuario a la pantalla relacionada con ese aviso.
+  final ValueChanged<AppNotice>? onOpenNotice;
+
+  const NotificationBell({super.key, this.onOpenNotice});
 
   @override
   State<NotificationBell> createState() => _NotificationBellState();
@@ -28,7 +32,9 @@ class _NotificationBellState extends State<NotificationBell> {
 
   Future<void> _open() => showDialog<void>(
         context: context,
-        builder: (_) => const _NotificationsDialog(),
+        builder: (_) => _NotificationsDialog(
+          onOpenNotice: widget.onOpenNotice,
+        ),
       );
 
   @override
@@ -56,7 +62,9 @@ class _NotificationBellState extends State<NotificationBell> {
 }
 
 class _NotificationsDialog extends StatefulWidget {
-  const _NotificationsDialog();
+  final ValueChanged<AppNotice>? onOpenNotice;
+
+  const _NotificationsDialog({this.onOpenNotice});
 
   @override
   State<_NotificationsDialog> createState() => _NotificationsDialogState();
@@ -112,6 +120,13 @@ class _NotificationsDialogState extends State<_NotificationsDialog> {
                           separatorBuilder: (_, __) => const Divider(height: 1),
                           itemBuilder: (_, index) => _NoticeTile(
                             notice: controller.items[index],
+                            onTap: widget.onOpenNotice == null
+                                ? null
+                                : () {
+                                    final notice = controller.items[index];
+                                    Navigator.of(context).pop();
+                                    widget.onOpenNotice!(notice);
+                                  },
                           ),
                         ),
                 ),
@@ -281,8 +296,9 @@ class _PermissionLine extends StatelessWidget {
 
 class _NoticeTile extends StatelessWidget {
   final AppNotice notice;
+  final VoidCallback? onTap;
 
-  const _NoticeTile({required this.notice});
+  const _NoticeTile({required this.notice, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -324,13 +340,27 @@ class _NoticeTile extends StatelessWidget {
         ),
       ),
       subtitle: Text(notice.body),
-      trailing: Text(
-        time,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            time,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (onTap != null) ...[
+            const SizedBox(width: AppSpacing.xxs),
+            Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ],
       ),
       isThreeLine: true,
+      onTap: onTap,
     );
   }
 }

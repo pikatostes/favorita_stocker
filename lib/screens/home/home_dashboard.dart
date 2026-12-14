@@ -6,6 +6,7 @@ import '../../data/home_data.dart';
 import '../../data/home_repository.dart';
 import '../../db.dart';
 import '../../formats.dart';
+import '../../notifications.dart';
 import '../../widgets/app_ui.dart';
 import '../plan.dart';
 import '../turnos/schedule/plan_config_dialog.dart';
@@ -18,8 +19,9 @@ import 'home_content.dart';
 /// archivo, dentro de `screens/home/widgets/`.
 class HomeDashboard extends StatefulWidget {
   final VoidCallback? onOpenTasks;
+  final ValueChanged<AppNotice>? onOpenNotice;
 
-  const HomeDashboard({super.key, this.onOpenTasks});
+  const HomeDashboard({super.key, this.onOpenTasks, this.onOpenNotice});
 
   @override
   State<HomeDashboard> createState() => _HomeDashboardState();
@@ -188,6 +190,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             onPublish: () => _publishMonth(data),
             onOpenPlan: _openNightPlan,
             onOpenTasks: widget.onOpenTasks,
+            onOpenNotice: widget.onOpenNotice,
           ),
         );
       },

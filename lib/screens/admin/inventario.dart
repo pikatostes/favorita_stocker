@@ -22,7 +22,14 @@ class InventarioScreen extends StatefulWidget {
   /// Cuando se muestra dentro de [AdminScreen] no crea AppBar propia.
   final bool embedded;
 
-  const InventarioScreen({super.key, this.embedded = false});
+  /// `true` para consultar el stock sin ajustarlo (mantenimiento).
+  final bool readOnly;
+
+  const InventarioScreen({
+    super.key,
+    this.embedded = false,
+    this.readOnly = false,
+  });
 
   @override
   State<InventarioScreen> createState() => _InventarioScreenState();
@@ -44,6 +51,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
           trailingBuilder: (_, product, __) => _StockTrail(
             product: product,
             terrace: _terrace,
+            readOnly: widget.readOnly,
           ),
           groupTrailingBuilder: (context, entry) =>
               _groupStockSummary(context, entry, terrace: _terrace),
@@ -81,8 +89,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
           const SizedBox(height: AppSpacing.sm),
           Text(
             '${products.length} productos · '
-            '${_terrace ? 'stock de terraza' : 'stock general'} · '
-            'toca el lápiz para ajustar el stock',
+            '${_terrace ? 'stock de terraza' : 'stock general'}'
+            '${widget.readOnly ? '' : ' · toca el lápiz para ajustar el stock'}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -181,9 +189,13 @@ class _StockTrail extends StatefulWidget {
   /// `true` para mover y mostrar el stock de la terraza.
   final bool terrace;
 
+  /// `true` para mostrar el stock sin permitir ajustes.
+  final bool readOnly;
+
   const _StockTrail({
     required this.product,
     this.terrace = false,
+    this.readOnly = false,
   });
 
   @override
@@ -202,7 +214,8 @@ class _StockTrailState extends State<_StockTrail> {
       ? widget.product.unitInTerraceStock
       : widget.product.unitInStock;
 
-  bool get _enabled => widget.product.id != null && !_busy;
+  bool get _enabled =>
+      !widget.readOnly && widget.product.id != null && !_busy;
 
   @override
   void initState() {
@@ -257,33 +270,38 @@ class _StockTrailState extends State<_StockTrail> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final suffix = widget.terrace ? ' de terraza' : '';
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xxs,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _StockSummary(
+            boxes: _stock ~/ _unitsPerBox,
+            loose: _stock % _unitsPerBox,
+            bottles: widget.product.isBottle,
+          ),
+          if (!widget.readOnly) ...[
+            const SizedBox(width: AppSpacing.xxs),
+            Icon(
+              Icons.edit_outlined,
+              size: 15,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (widget.readOnly) return content;
     return Tooltip(
       message: 'Ajustar stock$suffix',
       child: InkWell(
         onTap: _enabled ? _openDialog : null,
         borderRadius: BorderRadius.circular(AppRadii.sm),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xs,
-            vertical: AppSpacing.xxs,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _StockSummary(
-                boxes: _stock ~/ _unitsPerBox,
-                loose: _stock % _unitsPerBox,
-                bottles: widget.product.isBottle,
-              ),
-              const SizedBox(width: AppSpacing.xxs),
-              Icon(
-                Icons.edit_outlined,
-                size: 15,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
+        child: content,
       ),
     );
   }

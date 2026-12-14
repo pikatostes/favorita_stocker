@@ -5,6 +5,7 @@ import '../auth_controller.dart';
 import '../data/night_list.dart';
 import '../db.dart';
 import '../formats.dart';
+import '../notifications/notice_navigation.dart';
 import '../schedule.dart';
 import '../shifts.dart';
 import '../widgets/app_logo.dart';
@@ -18,7 +19,11 @@ import 'registro.dart';
 /// botón flotante crea una lista nueva para la planta del turno activo del
 /// trabajador (o su planta habitual si ahora no está en ningún turno).
 class ListasScreen extends StatefulWidget {
-  const ListasScreen({super.key});
+  /// Aviso de lista confirmada o jornada finalizada que debe abrir una lista
+  /// concreta al entrar.
+  final NoticeTarget? notice;
+
+  const ListasScreen({super.key, this.notice});
 
   @override
   State<ListasScreen> createState() => _ListasScreenState();
@@ -27,6 +32,7 @@ class ListasScreen extends StatefulWidget {
 class _ListasScreenState extends State<ListasScreen> {
   late Future<_DayLists> _future = _load();
   late final VoidCallback _stopWatching;
+  int _lastNoticeSeq = 0;
 
   Future<_DayLists> _load() async {
     final date = Schedule.fmt(Schedule.serviceDay(DateTime.now()));
@@ -48,6 +54,59 @@ class _ListasScreenState extends State<ListasScreen> {
       {...Db.nightTables, 'shift'},
       _reload,
     );
+    _applyNotice(widget.notice);
+  }
+
+  @override
+  void didUpdateWidget(covariant ListasScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.notice?.seq != oldWidget.notice?.seq) {
+      _applyNotice(widget.notice);
+    }
+  }
+
+  /// Abre la lista del aviso aunque no pertenezca al día de servicio actual:
+  /// se carga por id para que funcione también con listas antiguas.
+  void _applyNotice(NoticeTarget? notice) {
+    if (notice == null ||
+        notice.area != NoticeArea.list ||
+        notice.seq == _lastNoticeSeq) {
+      return;
+    }
+    _lastNoticeSeq = notice.seq;
+    final nightId = notice.nightId;
+    if (nightId == null) return;
+
+    // Siempre tras el frame: en `didUpdateWidget` la pantalla aún se está
+    // construyendo y abrir una ruta en mitad del build no es seguro.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _openNoticeList(nightId),
+    );
+  }
+
+  Future<void> _openNoticeList(int nightId) async {
+    if (!mounted) return;
+    try {
+      final list = await Db.i.nightList(nightId);
+      if (!mounted) return;
+      if (list == null) {
+        showAppSnack(
+          context,
+          'La lista del aviso ya no está disponible.',
+          tone: AppTone.warning,
+        );
+        _reload();
+        return;
+      }
+      await _openList(list);
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'No se pudo abrir la lista: ${describeDbError(error)}',
+        tone: AppTone.danger,
+      );
+    }
   }
 
   @override

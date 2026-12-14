@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app_design.dart';
 import '../../../data/home_data.dart';
 import '../../../formats.dart';
+import '../../../notifications.dart';
 import '../../../schedule.dart';
 import '../../../shifts.dart';
 import '../../../widgets/app_logo.dart';
@@ -15,8 +16,14 @@ import '../../../widgets/user_avatar.dart';
 class HomeHeader extends StatelessWidget {
   final HomeData data;
   final AppUser? user;
+  final ValueChanged<AppNotice>? onOpenNotice;
 
-  const HomeHeader({super.key, required this.data, required this.user});
+  const HomeHeader({
+    super.key,
+    required this.data,
+    required this.user,
+    this.onOpenNotice,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +84,7 @@ class HomeHeader extends StatelessWidget {
                       children: [
                         const AppLogo(height: 26),
                         const Spacer(),
-                        const NotificationBell(),
+                        NotificationBell(onOpenNotice: onOpenNotice),
                         avatar,
                       ],
                     ),
@@ -125,7 +132,7 @@ class HomeHeader extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.lg),
-                  const NotificationBell(),
+                  NotificationBell(onOpenNotice: onOpenNotice),
                   const SizedBox(width: AppSpacing.xs),
                   avatar,
                 ],

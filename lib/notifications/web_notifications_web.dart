@@ -91,6 +91,64 @@ String get webUserAgent {
   }
 }
 
+/// URL actual del navegador, para leer el destino de un Web Push
+/// (`?aviso=...`) cuando la app arranca o el service worker la enfoca.
+String get currentBrowserUrl {
+  try {
+    return web.window.location.href;
+  } catch (_) {
+    return '';
+  }
+}
+
+/// Quita los parámetros `?aviso=...` de la barra de direcciones después de
+/// navegar, para que recargar la página no repita la apertura del aviso.
+///
+/// Se limpian tanto la query normal como la que Flutter mueve al hash
+/// (`#/?aviso=...`) con la estrategia de URL por defecto.
+void clearBrowserNoticeQuery() {
+  try {
+    final location = web.window.location;
+    if (!location.search.contains('aviso=') &&
+        !location.hash.contains('aviso=')) {
+      return;
+    }
+    final search = _cleanNoticeQuery(location.search) ?? '';
+    final hash = location.hash;
+    var nextHash = hash;
+    final question = hash.indexOf('?');
+    if (question >= 0) {
+      final cleaned = _cleanNoticeQuery(hash.substring(question));
+      nextHash = cleaned == null
+          ? hash.substring(0, question)
+          : '${hash.substring(0, question)}?$cleaned';
+    }
+    final clean =
+        '${location.pathname}${search.isEmpty ? '' : '?$search'}$nextHash';
+    web.window.history.replaceState(null, '', clean);
+  } catch (_) {
+    // Sin History API el parámetro se queda; no impide navegar.
+  }
+}
+
+/// Devuelve la query sin los parámetros del aviso, o `null` si queda vacía.
+String? _cleanNoticeQuery(String rawQuery) {
+  final bare = rawQuery.startsWith('?') ? rawQuery.substring(1) : rawQuery;
+  if (bare.isEmpty) return null;
+  final Map<String, String> params;
+  try {
+    params = Uri.splitQueryString(bare);
+  } catch (_) {
+    return bare;
+  }
+  if (!params.containsKey('aviso')) return bare;
+  params.remove('aviso');
+  params.remove('fecha');
+  params.remove('id');
+  if (params.isEmpty) return null;
+  return Uri(queryParameters: params).query;
+}
+
 /// Pide permiso al navegador. Debe llamarse desde un gesto del usuario
 /// (pulsar un botón): los navegadores bloquean la petición automática.
 Future<WebNotificationPermission> requestWebNotificationPermission() async {
@@ -107,10 +165,11 @@ void showWebNotification({
   required String title,
   required String body,
   String? tag,
+  String? url,
 }) {
   if (webNotificationPermission != WebNotificationPermission.granted) return;
   try {
-    web.Notification(
+    final notification = web.Notification(
       title,
       web.NotificationOptions(
         body: body,
@@ -118,6 +177,18 @@ void showWebNotification({
         icon: 'icons/Icon-192.png',
       ),
     );
+    if (url != null && url.isNotEmpty) {
+      notification.onclick = ((web.Event _) {
+        notification.close();
+        try {
+          web.window.focus();
+          final target = Uri.parse(web.window.location.href).resolve(url);
+          web.window.location.assign(target.toString());
+        } catch (_) {
+          // Si no se puede navegar, al menos la ventana queda enfocada.
+        }
+      }).toJS;
+    }
   } catch (_) {
     // El navegador puede rechazar la notificación aunque el permiso exista;
     // el aviso interno ya se ha guardado igualmente.

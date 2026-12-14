@@ -69,7 +69,7 @@ lib/
   tasks.dart            Tareas: TaskPriority, TaskStatus, TaskAssignee, BarTask y días de rutina.
   db.dart                Acceso a Supabase: singleton Db.i, vistas, RPC, Realtime y Auth.
   notifications.dart     Avisos: carga desde `notification`, campana, respaldo por Realtime, Web Push y detección de turnos/listas.
-  notifications/         Puente web de Notification API y Push (`web_notifications_web.dart`) + versión vacía para el resto de plataformas.
+  notifications/         Modelo `AppNotice` (`notice.dart`), destino al tocar un aviso (`notice_navigation.dart`), puente web de Notification API y Push (`web_notifications_web.dart`) + versión vacía para el resto de plataformas.
   seed.dart              Catálogo inicial (initialProducts) en código (referencia histórica).
   prediction.dart        Predictor.forecast(): previsión en 2 pasos (base + temporada + margen).
   planner.dart           Planner.build(): monta cajas y reparte en viajes.
@@ -571,7 +571,16 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   por empleado, y el índice único `(user_id, tag)` con `on conflict do nothing`
   evita repetir avisos al volver a guardar la misma lista. La app acepta la
   columna antigua `kind` mientras se aplica 0028 y muestra cualquier tipo
-  desconocido como `AppNoticeKind.other` con icono genérico.
+  desconocido como `AppNoticeKind.other` con icono genérico. Al tocar un aviso
+  en la campana (o al abrir un Web Push con la app cerrada), `NoticeTarget`
+  (`lib/notifications/notice_navigation.dart`) lleva al destino usando el
+  `jsonb` `data` del aviso: Turnos con el día seleccionado, la lista concreta
+  abierta en `RegistroScreen`, Tareas/Incidencias resaltadas o Inventario (en
+  solo lectura para mantenimiento). En Web Push el destino viaja como
+  `?aviso=turnos&fecha=...`, `?aviso=lista&id=...`, `?aviso=tareas&id=...`,
+  `?aviso=incidencias&id=...` o `?aviso=stock`; `HomeScreen` lo lee de la URL
+  (también si Flutter la mueve al hash) y la limpia después. La notificación
+  local del navegador reutiliza esa misma ruta (`noticeWebUrl`) al pincharla.
   `purge_old_notifications` borra los avisos de más de 60 días (programable con
   pg_cron). Realtime entrega los INSERT con RLS por destinatario; si la tabla no
   existe, `Db` registra el modo de respaldo sobre `shift`/`night` (con la
@@ -739,7 +748,7 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `schedule_data_test.dart` | Agrupación `ScheduleData.byDate` y listas inmutables. |
 | `shift_overlap_test.dart` | Solapes de franjas (incluida la madrugada) y filtrado por persona. |
 | `read_cache_test.dart` | Reutilización, consultas concurrentes, invalidación por tabla y errores. |
-| `notifications_test.dart` | `appNoticeFromRow`, deduplicación de avisos persistidos, detección de turnos/listas (respaldo), destinatarios, ventana de guardado propio y ciclo de la campana. |
+| `notifications_test.dart` | `appNoticeFromRow`, deduplicación de avisos persistidos, detección de turnos/listas (respaldo), destinatarios, ventana de guardado propio, destino/URL de cada aviso y ciclo de la campana. |
 | `lazy_tab_test.dart` | Construcción perezosa y conservación del estado de pestañas ya abiertas. |
 
 Convención: helpers `_p(...)`/`_product(...)` para construir objetos de prueba.

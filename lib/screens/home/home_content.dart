@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_design.dart';
 import '../../data/home_data.dart';
+import '../../notifications.dart';
 import '../../shifts.dart';
 import '../../widgets/app_ui.dart';
 import 'widgets/admin_planning_card.dart';
@@ -27,6 +28,7 @@ class HomeContent extends StatelessWidget {
   final VoidCallback onPublish;
   final ValueChanged<NightListSummary> onOpenPlan;
   final VoidCallback? onOpenTasks;
+  final ValueChanged<AppNotice>? onOpenNotice;
 
   const HomeContent({
     super.key,
@@ -37,6 +39,7 @@ class HomeContent extends StatelessWidget {
     required this.onPublish,
     required this.onOpenPlan,
     this.onOpenTasks,
+    this.onOpenNotice,
   });
 
   @override
@@ -55,7 +58,11 @@ class HomeContent extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  HomeHeader(data: data, user: user),
+                  HomeHeader(
+                    data: data,
+                    user: user,
+                    onOpenNotice: onOpenNotice,
+                  ),
                   if (user?.isBarMaintainer == true)
                     MaintainerTasksCard(onOpenTasks: onOpenTasks),
                   if (user?.isMaintenance == true) ...[

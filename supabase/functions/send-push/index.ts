@@ -40,7 +40,51 @@ type StoredNotice = {
   body: string;
   tag: string;
   pushed_at: string | null;
+  data?: Record<string, unknown> | null;
+  notification_kind?: string | null;
+  kind?: string | null;
 };
+
+/** Parámetro de la URL que la app interpreta al arrancar. */
+function noticeUrl(notice: StoredNotice): string | null {
+  const data = notice.data ?? {};
+  const kind = notice.notification_kind ?? notice.kind ?? '';
+
+  const text = (value: unknown): string | null =>
+    typeof value === 'string' && value.length > 0 ? value : null;
+  const number = (value: unknown): string | null => {
+    if (typeof value === 'number') return String(value);
+    if (typeof value === 'string' && /^\d+$/.test(value)) return value;
+    return null;
+  };
+
+  if (kind.startsWith('shift_')) {
+    const date = text(data['first_date']) ?? text(data['date']) ??
+      text(data['last_date']);
+    return date
+      ? `?aviso=turnos&fecha=${encodeURIComponent(date)}`
+      : '?aviso=turnos';
+  }
+
+  if (kind === 'list_confirmed' || kind === 'night_finalized') {
+    const id = number(data['night_id']);
+    return id ? `?aviso=lista&id=${id}` : '?aviso=lista';
+  }
+
+  if (kind.startsWith('task_')) {
+    const id = number(data['task_id']);
+    return id ? `?aviso=tareas&id=${id}` : '?aviso=tareas';
+  }
+
+  if (kind.startsWith('incident_')) {
+    const id = number(data['incident_id']);
+    return id ? `?aviso=incidencias&id=${id}` : '?aviso=incidencias';
+  }
+
+  if (kind === 'stock_low' || kind === 'stock_out') return '?aviso=stock';
+
+  return null;
+}
 
 type StoredSubscription = {
   id: number;
@@ -208,9 +252,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  // `select('*')` funciona antes y después de la migración 0028, cuando la
+  // columna `kind` pasa a llamarse `notification_kind`.
   const { data: notice, error: noticeError } = await admin
     .from('notification')
-    .select('id, user_id, title, body, tag, pushed_at')
+    .select('*')
     .eq('id', notificationId)
     .maybeSingle<StoredNotice>();
 
@@ -256,10 +302,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: 'Las claves VAPID no son válidas.' }, 500);
   }
 
+  const target = noticeUrl(notice);
   const payload = JSON.stringify({
     title: notice.title,
     body: notice.body,
     tag: `notice-${notice.id}`,
+    // El service worker resuelve esta URL relativa contra la raíz de la app.
+    ...(target ? { url: target } : {}),
   });
 
   const gone: number[] = [];

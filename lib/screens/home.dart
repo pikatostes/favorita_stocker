@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../auth_controller.dart';
+import '../notifications.dart';
+import '../notifications/notice_navigation.dart';
+import '../notifications/web_notifications.dart';
 import '../shifts.dart';
 import '../widgets/app_navigation.dart';
 import '../widgets/app_ui.dart';
 import 'admin/admin.dart';
+import 'admin/inventario.dart';
 import 'cuenta.dart';
 import 'home/home_dashboard.dart';
 import 'home/home_tabs.dart';
+import 'incidents.dart';
 import 'listas.dart';
 import 'tasks.dart';
 import 'turnos.dart';
@@ -30,10 +35,18 @@ class _HomeScreenState extends State<HomeScreen> {
   /// que no lanza sus consultas hasta que el usuario las necesita.
   final Set<HomeTab> _built = {HomeTab.start};
 
+  /// Último destino pedido al tocar un aviso o al abrir un enlace de Web Push.
+  NoticeTarget? _notice;
+  int _noticeSeq = 0;
+  bool _launchHandled = false;
+
   @override
   void initState() {
     super.initState();
     AuthController.i.addListener(_onAuthChanged);
+    // Un Web Push trae el destino en la URL (`?aviso=...`). Se atiende cuando
+    // la primera pantalla ya está montada y la sesión restaurada.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openLaunchTarget());
   }
 
   @override
@@ -62,6 +75,71 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  void _openNotice(AppNotice notice) {
+    final target = NoticeTarget.fromNotice(notice, seq: ++_noticeSeq);
+    if (target == null) return;
+    _openTarget(target);
+  }
+
+  /// Abre el destino de un Web Push al arrancar o al enfocar la pestaña.
+  void _openLaunchTarget() {
+    if (_launchHandled || !mounted) return;
+    _launchHandled = true;
+    final raw = currentBrowserUrl;
+    if (raw.isEmpty) return;
+    final uri = Uri.tryParse(raw);
+    if (uri == null || !uri.queryParameters.containsKey('aviso')) return;
+    final target = NoticeTarget.fromUri(uri, seq: ++_noticeSeq);
+    clearBrowserNoticeQuery();
+    if (target != null) _openTarget(target);
+  }
+
+  void _openTarget(NoticeTarget target) {
+    switch (target.area) {
+      case NoticeArea.shifts:
+        _goToNotice(HomeTab.shifts, target);
+      case NoticeArea.list:
+        _goToNotice(HomeTab.list, target);
+      case NoticeArea.tasks:
+        _goToNotice(HomeTab.tasks, target);
+      case NoticeArea.inventory:
+        if (AuthController.i.user?.role == UserRole.admin) {
+          _goToNotice(HomeTab.admin, target);
+        } else {
+          // Mantenimiento recibe los avisos de stock pero no tiene pestaña
+          // Admin: se abre el inventario en modo consulta.
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const InventarioScreen(readOnly: true),
+            ),
+          );
+        }
+      case NoticeArea.incidents:
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => IncidentsScreen(
+              focusIncidentId: target.incidentId,
+            ),
+          ),
+        );
+    }
+    // Los casos no caen al siguiente en Dart; no hace falta break.
+  }
+
+  void _goToNotice(HomeTab tab, NoticeTarget target) {
+    final role = AuthController.i.user?.role ?? UserRole.employee;
+    if (!visibleHomeTabs(role).contains(tab)) return;
+    setState(() {
+      _notice = target;
+      _tab = tab;
+      _built.add(tab);
+    });
+  }
+
+  /// El aviso solo se pasa a la pestaña que sabe interpretarlo.
+  NoticeTarget? _noticeFor(NoticeArea area) =>
+      _notice?.area == area ? _notice : null;
+
   Future<void> _logout() async {
     final ok = await showConfirmDialog(
       context,
@@ -75,11 +153,20 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _pageFor(HomeTab tab) => switch (tab) {
         HomeTab.start => HomeDashboard(
             onOpenTasks: () => _goTo(HomeTab.tasks),
+            onOpenNotice: _openNotice,
           ),
-        HomeTab.list => const ListasScreen(),
-        HomeTab.shifts => const TurnosScreen(),
-        HomeTab.tasks => const TasksScreen(),
-        HomeTab.admin => const AdminScreen(),
+        HomeTab.list => ListasScreen(
+            notice: _noticeFor(NoticeArea.list),
+          ),
+        HomeTab.shifts => TurnosScreen(
+            notice: _noticeFor(NoticeArea.shifts),
+          ),
+        HomeTab.tasks => TasksScreen(
+            notice: _noticeFor(NoticeArea.tasks),
+          ),
+        HomeTab.admin => AdminScreen(
+            notice: _noticeFor(NoticeArea.inventory),
+          ),
         HomeTab.account => const CuentaScreen(),
       };
 

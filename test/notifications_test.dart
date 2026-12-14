@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:stock_bar/notifications.dart';
+import 'package:stock_bar/notifications/notice_navigation.dart';
 import 'package:stock_bar/shifts.dart';
 import 'package:stock_bar/widgets/notification_bell.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -407,6 +408,188 @@ void main() {
     });
   });
 
+  group('destino de los avisos', () {
+    test('lee el jsonb de datos de la fila', () {
+      final notice = appNoticeFromRow({
+        'id': 9,
+        'notification_kind': 'list_confirmed',
+        'data': {'night_id': 42, 'date': '2026-12-11'},
+      });
+      expect(notice?.data['night_id'], 42);
+
+      final asText = appNoticeFromRow({
+        'id': 10,
+        'notification_kind': 'task_assigned',
+        'data': '{"task_id": 7}',
+      });
+      expect(asText?.data['task_id'], 7);
+
+      final corrupt = appNoticeFromRow({
+        'id': 11,
+        'notification_kind': 'task_assigned',
+        'data': 'no es json',
+      });
+      expect(corrupt?.data, isEmpty);
+    });
+
+    test('cada tipo de aviso lleva a su pantalla con sus datos', () {
+      // Se construyen a partir de filas reales para probar también el mapeo
+      // de `notification_kind` del servidor.
+      NoticeTarget fromRow(String kind, Map<String, dynamic> data) =>
+          NoticeTarget.fromNotice(
+            appNoticeFromRow({
+              'id': 1,
+              'notification_kind': kind,
+              'data': data,
+            })!,
+            seq: 1,
+          )!;
+
+      final shift = fromRow('shift_changed', {
+        'first_date': '2026-12-20',
+      });
+      expect(shift.area, NoticeArea.shifts);
+      expect(shift.date, '2026-12-20');
+
+      final assigned = fromRow('shift_assigned', {
+        'first_date': '2026-12-21',
+      });
+      expect(assigned.area, NoticeArea.shifts);
+      expect(assigned.date, '2026-12-21');
+
+      final list = fromRow('list_confirmed', {'night_id': 33});
+      expect(list.area, NoticeArea.list);
+      expect(list.nightId, 33);
+
+      final night = fromRow('night_finalized', {'night_id': 34});
+      expect(night.area, NoticeArea.list);
+      expect(night.nightId, 34);
+
+      final task = fromRow('task_urgent', {'task_id': 8});
+      expect(task.area, NoticeArea.tasks);
+      expect(task.taskId, 8);
+
+      final incident = fromRow('incident_resolved', {'incident_id': 5});
+      expect(incident.area, NoticeArea.incidents);
+      expect(incident.incidentId, 5);
+
+      final stock = fromRow('stock_out', {
+        'products': [
+          {'id': 1, 'name': 'Ron', 'stock': 0},
+        ],
+      });
+      expect(stock.area, NoticeArea.inventory);
+
+      final raro = NoticeTarget.fromNotice(
+        appNoticeFromRow({
+          'id': 1,
+          'notification_kind': 'desconocido',
+          'data': {'otra_cosa': true},
+        })!,
+        seq: 1,
+      );
+      expect(raro, isNull);
+    });
+
+    test('interpreta la URL de un Web Push', () {
+      final shift = NoticeTarget.fromUri(
+        Uri.parse('https://app.local/?aviso=turnos&fecha=2026-12-20'),
+        seq: 2,
+      )!;
+      expect(shift.area, NoticeArea.shifts);
+      expect(shift.date, '2026-12-20');
+      expect(shift.seq, 2);
+
+      expect(
+        NoticeTarget.fromUri(
+          Uri.parse('https://app.local/?aviso=lista&id=33'),
+          seq: 1,
+        )?.nightId,
+        33,
+      );
+      expect(
+        NoticeTarget.fromUri(
+          Uri.parse('https://app.local/?aviso=tareas&id=8'),
+          seq: 1,
+        )?.taskId,
+        8,
+      );
+      expect(
+        NoticeTarget.fromUri(
+          Uri.parse('https://app.local/?aviso=incidencias&id=5'),
+          seq: 1,
+        )?.incidentId,
+        5,
+      );
+      expect(
+        NoticeTarget.fromUri(
+          Uri.parse('https://app.local/?aviso=stock'),
+          seq: 1,
+        )?.area,
+        NoticeArea.inventory,
+      );
+      expect(
+        NoticeTarget.fromUri(Uri.parse('https://app.local/'), seq: 1),
+        isNull,
+      );
+      expect(
+        NoticeTarget.fromUri(
+          Uri.parse('https://app.local/?aviso=otra-cosa'),
+          seq: 1,
+        ),
+        isNull,
+      );
+
+      // Flutter puede mover la query al hash con la estrategia por defecto.
+      final hashed = NoticeTarget.fromUri(
+        Uri.parse('https://app.local/#/?aviso=lista&id=44'),
+        seq: 3,
+      )!;
+      expect(hashed.area, NoticeArea.list);
+      expect(hashed.nightId, 44);
+      expect(hashed.seq, 3);
+    });
+
+    test('genera la URL de la notificación del navegador', () {
+      AppNotice notice(AppNoticeKind kind,
+              [Map<String, dynamic> data = const {}]) =>
+          AppNotice(
+            id: 1,
+            kind: kind,
+            title: 't',
+            body: 'b',
+            createdAt: DateTime(2026),
+            data: data,
+          );
+
+      expect(
+        noticeWebUrl(notice(AppNoticeKind.shiftChanged, {
+          'first_date': '2026-12-20',
+        })),
+        '?aviso=turnos&fecha=2026-12-20',
+      );
+      expect(
+        noticeWebUrl(notice(AppNoticeKind.listConfirmed, {'night_id': 33})),
+        '?aviso=lista&id=33',
+      );
+      expect(
+        noticeWebUrl(notice(AppNoticeKind.taskAssigned, {'task_id': 8})),
+        '?aviso=tareas&id=8',
+      );
+      expect(
+        noticeWebUrl(notice(AppNoticeKind.incidentResolved, {
+          'incident_id': 5,
+        })),
+        '?aviso=incidencias&id=5',
+      );
+      expect(
+        noticeWebUrl(notice(AppNoticeKind.stockLow)),
+        '?aviso=stock',
+      );
+      expect(noticeWebUrl(notice(AppNoticeKind.other)), isNull);
+    });
+  });
+
   group('NotificationBell', () {
     tearDown(NotificationsController.i.stop);
 
@@ -430,6 +613,35 @@ void main() {
       expect(find.text('Notificaciones'), findsOneWidget);
       expect(find.text('Lista confirmada'), findsOneWidget);
       expect(NotificationsController.i.unreadCount, 0);
+    });
+
+    testWidgets('al tocar un aviso cierra el listado y avisa del destino',
+        (tester) async {
+      NotificationsController.i.start(
+        const AppUser(id: 7, name: 'Ana', role: UserRole.admin),
+      );
+      NotificationsController.i.handleNightChange(
+        _payload(PostgresChangeEvent.insert, _night()),
+      );
+      AppNotice? opened;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NotificationBell(onOpenNotice: (notice) => opened = notice),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(IconButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lista confirmada'));
+      await tester.pumpAndSettle();
+
+      expect(opened, isNotNull);
+      expect(opened!.kind, AppNoticeKind.listConfirmed);
+      expect(opened!.data['night_id'], 4);
+      expect(find.text('Notificaciones'), findsNothing);
     });
   });
 }

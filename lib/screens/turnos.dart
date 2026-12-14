@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/lazy_tab.dart';
 import '../../auth_controller.dart';
+import '../../notifications/notice_navigation.dart';
 import '../../shifts.dart';
 import 'turnos/positions/positions_tab.dart';
 import 'turnos/schedule/schedule_tab.dart';
@@ -16,7 +17,10 @@ export 'turnos/users/user_summary.dart';
 
 /// Pestaña "Turnos": horario mensual, usuarios y puestos.
 class TurnosScreen extends StatefulWidget {
-  const TurnosScreen({super.key});
+  /// Aviso de turno que debe abrir el horario en una fecha concreta.
+  final NoticeTarget? notice;
+
+  const TurnosScreen({super.key, this.notice});
   @override
   State<TurnosScreen> createState() => _TurnosScreenState();
 }
@@ -25,6 +29,7 @@ class _TurnosScreenState extends State<TurnosScreen>
     with TickerProviderStateMixin {
   late bool _isAdmin;
   late TabController _tabs;
+  int _lastNoticeSeq = 0;
 
   bool get _hasAdminRole => AuthController.i.user?.role == UserRole.admin;
 
@@ -34,6 +39,30 @@ class _TurnosScreenState extends State<TurnosScreen>
     _isAdmin = _hasAdminRole;
     _tabs = TabController(length: _isAdmin ? 3 : 2, vsync: this);
     AuthController.i.addListener(_onAuthChanged);
+    _applyNotice(widget.notice);
+  }
+
+  @override
+  void didUpdateWidget(covariant TurnosScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.notice?.seq != oldWidget.notice?.seq) {
+      _applyNotice(widget.notice);
+    }
+  }
+
+  /// Al tocar un aviso de turno se muestra siempre la pestaña Horario, aunque
+  /// el usuario estuviera en Usuarios o Puestos.
+  void _applyNotice(NoticeTarget? notice) {
+    if (notice == null ||
+        notice.area != NoticeArea.shifts ||
+        notice.seq == _lastNoticeSeq) {
+      return;
+    }
+    _lastNoticeSeq = notice.seq;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tabs.index == TurnoTab.schedule.index) return;
+      _tabs.animateTo(TurnoTab.schedule.index);
+    });
   }
 
   @override
@@ -63,7 +92,10 @@ class _TurnosScreenState extends State<TurnosScreen>
   }
 
   Widget _pageFor(TurnoTab tab) => switch (tab) {
-        TurnoTab.schedule => ScheduleTab(isAdmin: _isAdmin),
+        TurnoTab.schedule => ScheduleTab(
+            isAdmin: _isAdmin,
+            notice: widget.notice,
+          ),
         TurnoTab.users => UsersTab(isAdmin: _isAdmin),
         TurnoTab.positions => const PositionsTab(),
       };

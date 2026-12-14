@@ -7,7 +7,12 @@
  * actualizaciones de la PWA.
  *
  * El mensaje llega desde la Edge Function `send-push`:
- *   { "title": "...", "body": "...", "tag": "notice-12" }
+ *   {
+ *     "title": "...",
+ *     "body": "...",
+ *     "tag": "notice-12",
+ *     "url": "?aviso=turnos&fecha=2026-12-20" // opcional, relativa a la app
+ *   }
  *
  * La app se abre en la raíz del sitio calculada desde el ámbito del worker, así
  * que funciona igual si se despliega en `/` o en un subdirectorio.
@@ -65,7 +70,18 @@ self.addEventListener('notificationclick', (event) => {
       }
       for (const client of windows) {
         if ('focus' in client && new URL(client.url).origin === self.location.origin) {
-          return client.focus();
+          await client.focus();
+          // Lleva la ventana al destino del aviso (p. ej. `?aviso=turnos...`).
+          // La app lee la URL al arrancar y abre la pantalla correspondiente.
+          if (client.url === target) return client;
+          if ('navigate' in client) {
+            try {
+              return await client.navigate(target);
+            } catch (_) {
+              // Si el navegador no deja navegar esa ventana, se abre el
+              // destino en una pestaña nueva más abajo.
+            }
+          }
         }
       }
       if (self.clients.openWindow) return self.clients.openWindow(target);

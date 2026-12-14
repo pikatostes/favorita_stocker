@@ -15,6 +15,12 @@ bool get pushNotificationsConfigured => false;
 
 String get webUserAgent => '';
 
+/// En nativo no hay URL de navegador que abrir desde un Web Push.
+String get currentBrowserUrl => '';
+
+/// Sin navegador no hay parámetros de URL que limpiar.
+void clearBrowserNoticeQuery() {}
+
 /// Suscripción push del navegador actual.
 class WebPushSubscription {
   final String endpoint;
@@ -38,6 +44,7 @@ void showWebNotification({
   required String title,
   required String body,
   String? tag,
+  String? url,
 }) {
   // Sin Notification API no hay nada que mostrar; la campana de la app sigue
   // funcionando con el listado interno.
