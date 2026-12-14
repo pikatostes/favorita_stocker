@@ -229,14 +229,30 @@ supabase functions deploy send-push
 
 ### 6.4 Crear el webhook de base de datos
 
-Dashboard → **Database** → **Webhooks** → **Create a new hook**:
+Dashboard → **Integrations** → **Webhooks** → **Create a new hook**.
 
 - **Table:** `public.notification`
-- **Events:** `Insert`
-- **Type:** *Supabase Edge Function*
-- **Function:** `send-push`
+- **Events:** solo `Insert` (desmarca Update y Delete)
 - **Method:** `POST`
+
+Hay dos formas válidas de autenticarlo; la función acepta las dos.
+
+**Opción A - Tipo *HTTP Request* (recomendada).** URL completa y cabecera
+propia:
+
+- **URL:** `https://<project-ref>.supabase.co/functions/v1/send-push`
 - **HTTP header:** `x-webhook-secret: <PUSH_WEBHOOK_SECRET>`
+
+**Opción B - Tipo *Supabase Edge Functions*.** Elige la función `send-push` y
+pulsa **Add secret key** en *HTTP Headers*: el webhook envía
+`Authorization: Bearer <clave secreta del proyecto>`. Esta es la vía que
+documenta Supabase para llamar a una función desde un webhook.
+
+El tipo *Supabase Edge Functions* **no permite cabeceras propias**: si no pulsas
+*Add secret key* la petición llega sin credenciales y la función responde
+`401 {"error":"No autorizado."}` con las cabeceras que sí llegaron
+(`recibido.x-webhook-secret`, `recibido.authorization`, `recibido.apikey`).
+Ese campo `recibido` sirve para saber qué falta.
 
 Cada aviso insertado por los triggers se envía a los navegadores suscritos del
 destinatario. `notification.pushed_at` evita reenviarlo si el webhook reintenta;
@@ -245,11 +261,21 @@ las suscripciones caducadas (404/410) se borran solas.
 Sin `PUSH_WEBHOOK_SECRET` la función responde con error y no envía nada. El
 secreto es obligatorio porque la verificación JWT de plataforma está desactivada
 (`verify_jwt = false` en `supabase/config.toml`): el webhook no lleva un JWT de
-usuario y se autentica con la cabecera `x-webhook-secret`. Si despliegas la
-función desde el dashboard, desactiva también **Verify JWT** en sus ajustes.
+usuario. Si despliegas la función desde el dashboard, desactiva también
+**Verify JWT** en sus ajustes.
+
+Para que el secreto no tenga caracteres problemáticos al pegarlo, genéralo en
+hexadecimal:
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+-join ($bytes | ForEach-Object { $_.ToString('x2') })
+```
 
 Comprobación en **Edge Functions → send-push → Logs** tras guardar una lista o
 publicar un turno: debe aparecer la petición con `{ ok: true, sent: N }`.
+
 
 ### 6.5 Compilar la app con la clave pública
 

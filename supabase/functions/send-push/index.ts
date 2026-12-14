@@ -9,7 +9,10 @@
 //   VAPID_PRIVATE_KEY  clave privada VAPID en base64url
 //   VAPID_SUBJECT      contacto para el servicio push (mailto:... u https://)
 //   PUSH_WEBHOOK_SECRET  obligatorio; el webhook lo envía en la cabecera
-//                        `x-webhook-secret`
+//                        `x-webhook-secret` (tipo "HTTP Request") o, si el
+//                        webhook es de tipo "Supabase Edge Functions", la
+//                        función acepta la clave secreta del proyecto en
+//                        `Authorization: Bearer` / `apikey`.
 //
 // La función no se fía del contenido del webhook: solo usa el id del aviso y
 // vuelve a leerlo de la base de datos con la clave secreta. `pushed_at` evita
@@ -64,6 +67,52 @@ function secretKey(): string {
   const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!legacy) throw new Error('Falta la clave secreta de Supabase');
   return legacy;
+}
+
+/**
+ * Autoriza la llamada del webhook. Se aceptan las dos formas de configurar un
+ * webhook de base de datos en Supabase:
+ *
+ * 1. Tipo *HTTP Request* con la cabecera propia
+ *    `x-webhook-secret: <PUSH_WEBHOOK_SECRET>`.
+ * 2. Tipo *Supabase Edge Functions* con «Add secret key», que envía
+ *    `Authorization: Bearer <clave secreta del proyecto>` (o `apikey` con esa
+ *    misma clave). Es el mecanismo que documenta Supabase.
+ *
+ * En ningún caso se confía en el cuerpo de la petición: el id del aviso se
+ * vuelve a leer de la base de datos con la clave secreta.
+ */
+function isAuthorized(req: Request, webhookSecret: string): boolean {
+  if (req.headers.get('x-webhook-secret') === webhookSecret) return true;
+
+  const authorization = req.headers.get('authorization') ?? '';
+  const [scheme, ...rest] = authorization.split(' ');
+  const bearer = scheme.toLowerCase() === 'bearer' ? rest.join(' ').trim() : '';
+
+  let serviceKey: string;
+  try {
+    serviceKey = secretKey();
+  } catch {
+    return false;
+  }
+
+  return (bearer !== '' && bearer === serviceKey) ||
+    req.headers.get('apikey') === serviceKey;
+}
+
+/**
+ * Pistas para depurar un 401 desde los logs del webhook (`net._http_response`).
+ * Nunca incluye el valor de los secretos, solo si llegaron y su longitud.
+ */
+function pistasDeRechazo(req: Request): Record<string, string> {
+  const recibida = req.headers.get('x-webhook-secret');
+  return {
+    'x-webhook-secret': recibida === null
+      ? 'ausente'
+      : `presente (${recibida.length} caracteres)`,
+    authorization: req.headers.get('authorization') ? 'presente' : 'ausente',
+    apikey: req.headers.get('apikey') ? 'presente' : 'ausente',
+  };
 }
 
 /** Decodifica base64url (formato de las claves VAPID de `web-push`). */
@@ -126,8 +175,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (!webhookSecret) {
     return json({ error: 'Falta configurar PUSH_WEBHOOK_SECRET.' }, 500);
   }
-  if (req.headers.get('x-webhook-secret') !== webhookSecret) {
-    return json({ error: 'No autorizado.' }, 401);
+  if (!isAuthorized(req, webhookSecret)) {
+    return json({ error: 'No autorizado.', recibido: pistasDeRechazo(req) }, 401);
   }
 
   let body: WebhookBody;
