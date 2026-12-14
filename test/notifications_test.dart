@@ -235,7 +235,7 @@ void main() {
     test('traduce los avisos guardados en el servidor', () {
       final notice = appNoticeFromRow({
         'id': 12,
-        'kind': 'shift_published',
+        'notification_kind': 'shift_published',
         'title': 'Turno publicado',
         'body': 'Terraza · 21:00–04:00 · 11/12/2026',
         'tag': 'shift-1',
@@ -250,18 +250,53 @@ void main() {
       expect(notice.read, isFalse);
     });
 
-    test('marca como leído si read_at no es nulo y descarta tipos raros', () {
+    test('acepta la columna antigua kind mientras se aplica la migración', () {
+      final notice = appNoticeFromRow({
+        'id': 13,
+        'kind': 'list_confirmed',
+        'created_at': '2026-12-11T20:00:00Z',
+      });
+      expect(notice?.kind, AppNoticeKind.listConfirmed);
+    });
+
+    test('reconoce los tipos nuevos del primer lote', () {
+      AppNoticeKind kindOf(String value) =>
+          appNoticeFromRow({'id': 1, 'notification_kind': value})!.kind;
+
+      expect(kindOf('shift_changed'), AppNoticeKind.shiftChanged);
+      expect(kindOf('shift_cancelled'), AppNoticeKind.shiftCancelled);
+      expect(kindOf('shift_assigned'), AppNoticeKind.shiftAssigned);
+      expect(kindOf('task_assigned'), AppNoticeKind.taskAssigned);
+      expect(kindOf('task_urgent'), AppNoticeKind.taskUrgent);
+      expect(kindOf('task_completed'), AppNoticeKind.taskCompleted);
+      expect(kindOf('incident_created'), AppNoticeKind.incidentCreated);
+      expect(kindOf('incident_resolved'), AppNoticeKind.incidentResolved);
+      expect(kindOf('night_finalized'), AppNoticeKind.nightFinalized);
+      expect(kindOf('stock_low'), AppNoticeKind.stockLow);
+      expect(kindOf('stock_out'), AppNoticeKind.stockOut);
+    });
+
+    test('marca como leído si read_at no es nulo y no pierde tipos raros', () {
       final read = appNoticeFromRow({
         'id': 4,
-        'kind': 'list_confirmed',
+        'notification_kind': 'list_confirmed',
         'read_at': '2026-12-11T23:00:00Z',
         'created_at': '2026-12-11T22:00:00Z',
       });
       expect(read?.read, isTrue);
 
+      final raro = appNoticeFromRow({
+        'id': 5,
+        'notification_kind': 'otra_cosa',
+        'title': 'Aviso futuro',
+        'body': 'Texto del servidor',
+      });
+      expect(raro, isNotNull);
+      expect(raro!.kind, AppNoticeKind.other);
+      expect(raro.title, 'Aviso futuro');
       expect(
-        appNoticeFromRow({'id': 5, 'kind': 'otra_cosa'}),
-        isNull,
+        appNoticeFromRow({'id': 6, 'notification_kind': 'otra_cosa'})?.title,
+        'Aviso',
       );
     });
   });
@@ -277,7 +312,7 @@ void main() {
         PostgresChangeEvent.insert,
         {
           'id': 33,
-          'kind': 'list_confirmed',
+          'notification_kind': 'list_confirmed',
           'title': 'Lista confirmada',
           'body': 'Terraza · Lista 2 · 11/12/2026',
           'tag': 'night-4-1765',

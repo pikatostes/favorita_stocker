@@ -8,7 +8,25 @@ import 'notifications/web_notifications.dart';
 import 'shifts.dart';
 
 /// Tipo de aviso que muestra la campana y, si hay permiso, el navegador.
-enum AppNoticeKind { shiftPublished, listConfirmed }
+///
+/// [other] recoge cualquier tipo nuevo que esta versión de la app todavía no
+/// conoce: se muestra igualmente con su título y cuerpo en vez de perderse.
+enum AppNoticeKind {
+  shiftPublished,
+  shiftChanged,
+  shiftCancelled,
+  shiftAssigned,
+  listConfirmed,
+  taskAssigned,
+  taskUrgent,
+  taskCompleted,
+  incidentCreated,
+  incidentResolved,
+  nightFinalized,
+  stockLow,
+  stockOut,
+  other,
+}
 
 /// Aviso de la campana.
 ///
@@ -50,11 +68,12 @@ class AppNotice {
 
 /// Convierte una fila de `public.notification` en un aviso de la campana.
 ///
-/// Devuelve `null` si el tipo no lo conoce esta versión de la app.
+/// Acepta tanto la columna nueva `notification_kind` como la antigua `kind`
+/// para que la app siga funcionando mientras se aplica la migración 0028.
 AppNotice? appNoticeFromRow(Map<String, dynamic> row) {
   final id = _asInt(row['id']);
-  final kind = _kindFromDb(row['kind']);
-  if (id == null || kind == null) return null;
+  if (id == null) return null;
+  final kind = _kindFromDb(row['notification_kind'] ?? row['kind']);
 
   final createdAt = DateTime.tryParse(row['created_at'] as String? ?? '');
   return AppNotice(
@@ -183,15 +202,38 @@ int? _asInt(Object? value) {
   return null;
 }
 
-AppNoticeKind? _kindFromDb(Object? value) => switch (value) {
+AppNoticeKind _kindFromDb(Object? value) => switch (value) {
       'shift_published' => AppNoticeKind.shiftPublished,
+      'shift_changed' => AppNoticeKind.shiftChanged,
+      'shift_cancelled' => AppNoticeKind.shiftCancelled,
+      'shift_assigned' => AppNoticeKind.shiftAssigned,
       'list_confirmed' => AppNoticeKind.listConfirmed,
-      _ => null,
+      'task_assigned' => AppNoticeKind.taskAssigned,
+      'task_urgent' => AppNoticeKind.taskUrgent,
+      'task_completed' => AppNoticeKind.taskCompleted,
+      'incident_created' => AppNoticeKind.incidentCreated,
+      'incident_resolved' => AppNoticeKind.incidentResolved,
+      'night_finalized' => AppNoticeKind.nightFinalized,
+      'stock_low' => AppNoticeKind.stockLow,
+      'stock_out' => AppNoticeKind.stockOut,
+      _ => AppNoticeKind.other,
     };
 
 String _defaultTitle(AppNoticeKind kind) => switch (kind) {
       AppNoticeKind.shiftPublished => 'Turno publicado',
+      AppNoticeKind.shiftChanged => 'Turno modificado',
+      AppNoticeKind.shiftCancelled => 'Turno cancelado',
+      AppNoticeKind.shiftAssigned => 'Turno asignado',
       AppNoticeKind.listConfirmed => 'Lista confirmada',
+      AppNoticeKind.taskAssigned => 'Nueva tarea',
+      AppNoticeKind.taskUrgent => 'Tarea urgente',
+      AppNoticeKind.taskCompleted => 'Tarea completada',
+      AppNoticeKind.incidentCreated => 'Nueva incidencia',
+      AppNoticeKind.incidentResolved => 'Incidencia resuelta',
+      AppNoticeKind.nightFinalized => 'Jornada finalizada',
+      AppNoticeKind.stockLow => 'Stock bajo',
+      AppNoticeKind.stockOut => 'Producto agotado',
+      AppNoticeKind.other => 'Aviso',
     };
 
 /// Quién recibe los avisos de listas confirmadas: mantenimiento y admins.
@@ -460,9 +502,11 @@ class NotificationsController extends ChangeNotifier {
 
   Future<List<AppNotice>?> _fetchNotices() async {
     try {
+      // Se leen todas las columnas para no depender del nombre de la columna de
+      // tipo (`kind` antes de 0028, `notification_kind` después).
       final rows = await _client
           .from('notification')
-          .select('id, kind, title, body, tag, read_at, created_at')
+          .select()
           .order('created_at', ascending: false)
           .limit(_maxNotices);
       final notices = <AppNotice>[];

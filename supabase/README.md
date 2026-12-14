@@ -54,6 +54,13 @@ Después, en el mismo orden por nombre de archivo:
 - `20261210000300_notifications_push.sql` — avisos persistentes
   (`notification`), suscripciones Web Push (`push_subscription`) y triggers que
   crean los avisos de turno publicado y lista confirmada.
+- `20261214000100_notifications_dedupe.sql` — turnos agrupados por empleado,
+  lista confirmada una sola vez por lista, índice único `(user_id, tag)` y
+  `purge_old_notifications`.
+- `20261214000200_notification_kinds_events.sql` — catálogo
+  `notification_kind`, columna `notification.notification_kind` con clave
+  foránea al catálogo y triggers de turno modificado/cancelado, tareas,
+  incidencias, jornada finalizada y stock.
 
 La cuarta crea la columna `profiles.avatar_path`, la actualiza en `user_view`,
 el bucket público `avatars` (2 MB; JPEG/PNG/WebP), sus políticas de Storage y la
@@ -111,8 +118,9 @@ order by table_name;
 
 Deben aparecer `category`, `box_type`, `product_group`, `subcategory`,
 `product`, `night`, `consumption`, `special_day`, `floor`, `job_position`,
-`profiles`, `shift`, `tasks`, `task_assignment`, `incident`, `notification` y
-`push_subscription` (además de las vistas `*_view`).
+`profiles`, `shift`, `tasks`, `task_assignment`, `incident`,
+`notification_kind`, `notification` y `push_subscription` (además de las vistas
+`*_view`).
 
 ### Catálogo inicial (opcional)
 
@@ -312,6 +320,54 @@ select public.purge_old_notifications(60);  -- borra los de más de 60 días
 La migración lo programa a diario si `pg_cron` está instalado; si no, deja un
 aviso en el log y la función se puede llamar desde un cron externo. Solo
 `service_role` puede ejecutarla.
+
+### 6.7 Tipos de aviso y eventos
+
+Desde la migración 0028 los tipos viven en la tabla `public.notification_kind`
+(`key`, `label`, `description`, `active`). La columna de tipo de
+`notification` se llama `notification_kind` y es una clave foránea contra
+`notification_kind.key`: no se puede guardar un tipo que no esté dado de alta y
+añadir tipos nuevos no exige cambiar un `check`. La app lee el catálogo de forma
+tolerante: si recibe un tipo que aún no conoce lo muestra con el icono genérico
+en vez de ocultarlo.
+
+Tipos con trigger activo:
+
+| Tipo | Cuándo | Destinatario |
+|---|---|---|
+| `shift_published` | El turno pasa a `publicado` | Empleado dueño (salvo quien publica) |
+| `shift_changed` | Cambia fecha, planta u horario de un turno publicado | Empleado dueño (salvo actor) |
+| `shift_cancelled` | Vuelve a `borrador`, se borra o se reasigna | Dueño anterior (salvo actor) |
+| `shift_assigned` | Un turno publicado cambia de dueño | Nuevo dueño (salvo actor) |
+| `list_confirmed` | `night.confirmed_at` cambia | Mantenimiento y admins (salvo actor) |
+| `task_assigned` | Nueva asignación en `task_assignment` | Persona asignada (salvo actor) |
+| `task_urgent` | Igual, con `priority = 'alta'` | Persona asignada (salvo actor) |
+| `task_completed` | `tasks.status` pasa a `completada` | Quien creó la tarea (salvo actor) |
+| `incident_created` | Nueva fila en `incident` | Admins y mantenimiento (salvo autor y actor) |
+| `incident_resolved` | `incident.status` pasa a `resuelta` | Autor de la incidencia (salvo actor) |
+| `night_finalized` | `night.finalized_at` pasa de nulo a fecha | Admins (salvo actor) |
+| `stock_low` | El stock general baja de una caja (`units_per_box`) | Admins y mantenimiento (salvo actor) |
+| `stock_out` | El stock general pasa a 0 | Admins y mantenimiento (salvo actor) |
+
+El catálogo ya incluye además tipos preparados para fases posteriores
+(`task_due`, `shift_reminder`, `shift_pending`, `list_pending`,
+`month_published`, `month_unpublished`, `stock_adjusted`, `day_closed`,
+`password_pending`). Para activarlos basta crear su trigger o cron sin tocar la
+estructura de `notification`.
+
+Detalles de comportamiento:
+
+- **Regenerar un mes o un día** (`replace_month_shifts` / `replace_day_shifts`)
+  no emite cancelaciones en masa: las dos RPC marcan la operación con
+  `app.silent_shift_cancel` antes del `DELETE` y los turnos que siguen
+  publicados se agrupan en el aviso de publicación.
+- **Tareas**: `save_task` borra y reinserta asignaciones al editar; el tag
+  `task-assigned-<id>-<prioridad>` con `on conflict do nothing` evita repetir el
+  aviso ya recibido y sí avisa si cambia la prioridad o se añade otra persona.
+- **Stock**: se agrupa por nivel y operación en un solo aviso por destinatario
+  (p. ej. `2 productos: Ginebra, Ron`) y como máximo se repite una vez al día
+  por producto/nivel. Solo se vigila `product.unit_in_stock`, no el stock de
+  terraza.
 
 ## 7. Importar la base antigua (opcional)
 

@@ -296,7 +296,19 @@ class _NoticeTile extends StatelessWidget {
         : formatShortDate(notice.createdAt);
     final icon = switch (notice.kind) {
       AppNoticeKind.shiftPublished => Icons.event_available_outlined,
+      AppNoticeKind.shiftChanged => Icons.edit_calendar_outlined,
+      AppNoticeKind.shiftCancelled => Icons.event_busy_outlined,
+      AppNoticeKind.shiftAssigned => Icons.event_note_outlined,
       AppNoticeKind.listConfirmed => Icons.inventory_2_outlined,
+      AppNoticeKind.taskAssigned => Icons.assignment_outlined,
+      AppNoticeKind.taskUrgent => Icons.assignment_late_outlined,
+      AppNoticeKind.taskCompleted => Icons.task_alt,
+      AppNoticeKind.incidentCreated => Icons.report_problem_outlined,
+      AppNoticeKind.incidentResolved => Icons.check_circle_outline,
+      AppNoticeKind.nightFinalized => Icons.bedtime_outlined,
+      AppNoticeKind.stockLow => Icons.inventory_outlined,
+      AppNoticeKind.stockOut => Icons.production_quantity_limits,
+      AppNoticeKind.other => Icons.notifications_outlined,
     };
 
     return ListTile(
@@ -348,8 +360,8 @@ class _EmptyNotices extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             const MutedText(
-              'Aquí aparecerán tus turnos publicados y las listas '
-              'confirmadas.',
+              'Aquí aparecerán tus avisos de turnos, tareas, incidencias, '
+              'listas y stock.',
               textAlign: TextAlign.center,
             ),
           ],

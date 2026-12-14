@@ -557,14 +557,21 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   `AuthController` lo arranca al restaurar/iniciar sesión, llama a `refresh()`
   (carga los avisos guardados) y después abre Realtime; al cerrar sesión da de
   baja el dispositivo de Web Push y vacía la campana. Los avisos se crean en el
-  servidor con triggers (migraciones 0026 y 0027) y se guardan en `notification`:
-  un `shift` que pasa a `publicado` avisa solo a su dueño y un cambio de
-  `night.confirmed_at` avisa a mantenimiento y administradores, excluyendo a
-  quien acaba de guardar. Así no dependen de `old_record` ni de que la app esté
-  abierta. Los triggers de turno son de sentencia: todos los turnos que publica
-  una misma operación (`publish_month`, `publish_day`) se agrupan en un único
-  aviso por empleado, y el índice único `(user_id, tag)` con `on conflict do
-  nothing` evita repetir avisos al volver a guardar la misma lista.
+  servidor con triggers (migraciones 0026, 0027 y 0028) y se guardan en
+  `notification` con la columna `notification_kind` como clave foránea al
+  catálogo `notification_kind` (así los tipos se añaden con `insert` y no hay
+  que reescribir un `check`). Hay triggers de turno publicado/modificado/
+  cancelado/reasignado, lista confirmada, tarea asignada/urgente/completada,
+  incidencia creada/resuelta, jornada finalizada y stock bajo/agotado
+  (agrupado por operación y como máximo una vez al día). Siempre se excluye a
+  quien provoca el aviso, y las RPC de regeneración de turnos
+  (`replace_month_shifts`/`replace_day_shifts`) silencian las cancelaciones en
+  masa. Los triggers de turno son de sentencia: todos los turnos que publica una
+  misma operación (`publish_month`, `publish_day`) se agrupan en un único aviso
+  por empleado, y el índice único `(user_id, tag)` con `on conflict do nothing`
+  evita repetir avisos al volver a guardar la misma lista. La app acepta la
+  columna antigua `kind` mientras se aplica 0028 y muestra cualquier tipo
+  desconocido como `AppNoticeKind.other` con icono genérico.
   `purge_old_notifications` borra los avisos de más de 60 días (programable con
   pg_cron). Realtime entrega los INSERT con RLS por destinatario; si la tabla no
   existe, `Db` registra el modo de respaldo sobre `shift`/`night` (con la
@@ -819,10 +826,15 @@ migraciones se validan con `pglast`/el SQL Editor y el script de importación.
   mantiene el modo de respaldo); 0026 crea `notification`,
   `push_subscription` y los triggers `notify_list_confirmed` /
   `notify_shift_published`; 0027 sustituye este último por dos triggers de
-  sentencia (`notify_shifts_published_insert` / `notify_shifts_published_update`)
-  que agrupan los turnos publicados por empleado, cambia el tag de las listas a
+  sentencia (`notify_shifts_published_insert` / `notify_shifts_updated`) que
+  agrupan los turnos publicados por empleado, cambia el tag de las listas a
   `night-<id>-<list_no>` con índice único `(user_id, tag)` y añade
-  `purge_old_notifications`. Aplícalas en orden.
+  `purge_old_notifications`; 0028 crea el catálogo `notification_kind`, renombra
+  `notification.kind` a `notification_kind` con FK al catálogo y añade los
+  triggers del primer lote (turnos modificados/cancelados/reasignados, tareas,
+  incidencias, jornada finalizada, stock bajo/agotado). Aplícalas en orden.
+  Si una migración futura añade un tipo, insértalo primero en
+  `notification_kind`.
 - **Confirmación multidispositivo**: el estado `confirmado` ya se guarda en
   Supabase y se sincroniza por Realtime. Requiere que la publicación
   `supabase_realtime` incluya la tabla `shift` (lo hace la migración 0002).
