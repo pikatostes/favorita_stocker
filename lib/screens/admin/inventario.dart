@@ -8,13 +8,14 @@ import '../../widgets/app_logo.dart';
 import '../../widgets/app_ui.dart';
 import '../../widgets/product_catalog.dart';
 import '../../widgets/quantity_stepper.dart';
+import 'product_form_dialog.dart';
 
 /// Listado de todo el catálogo con el stock disponible.
 ///
 /// La base de datos guarda unidades sueltas; la tarjeta de cada producto las
 /// convierte en cajas completas más las unidades que sobran. El administrador
-/// ajusta el stock tocando el resumen con el lápiz, que abre el diálogo de
-/// ajuste tanto en productos sueltos como en las variantes de un grupo.
+/// edita el producto, ajusta el stock o lo elimina desde el menú de kebab de
+/// cada fila (tanto en productos sueltos como en las variantes de un grupo).
 ///
 /// Un selector alterna entre el stock general del local y el de la terraza: la
 /// lista de la planta Terraza descuenta del suyo automáticamente.
@@ -38,20 +39,95 @@ class InventarioScreen extends StatefulWidget {
 class _InventarioScreenState extends State<InventarioScreen> {
   /// `false` = stock general; `true` = stock de la terraza.
   bool _terrace = false;
+  String? _cat; // categoría visible, para el alta de productos
+
+  /// Alta (p == null) o edición de un producto.
+  Future<void> _edit([Product? p]) async {
+    final form = await showProductEditor(
+      context,
+      product: p,
+      defaultCategory: _cat,
+    );
+    if (!mounted || form == null) return;
+
+    try {
+      if (p == null) {
+        await Db.i.addProduct(form.product, groupImage: form.groupImage);
+      } else {
+        await Db.i.updateProduct(form.product, groupImage: form.groupImage);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'No se pudo guardar el producto: ${describeDbError(error)}',
+      );
+    }
+  }
+
+  Future<void> _delete(Product p) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: '¿Eliminar ${p.name}?',
+      message:
+          'Dejará de aparecer en las listas, pero se conserva su histórico.',
+      confirmLabel: 'Eliminar',
+    );
+    if (!mounted) return;
+    if (!ok) return;
+    try {
+      await Db.i.deleteProduct(p.id!);
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'No se pudo eliminar el producto: ${describeDbError(error)}',
+      );
+    }
+  }
+
+  Future<void> _adjustStock(Product p) async {
+    final stock = _terrace ? p.unitInTerraceStock : p.unitInStock;
+    final delta = await showDialog<int>(
+      context: context,
+      builder: (_) => _StockDialog(product: p, stock: stock, terrace: _terrace),
+    );
+    if (!mounted || delta == null || delta == 0 || p.id == null) return;
+    try {
+      await Db.i.adjustStock(p.id!, delta, terrace: _terrace);
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, describeDbError(error), tone: AppTone.danger);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: widget.embedded ? null : AppBar(title: const AppLogo()),
+        floatingActionButton: widget.readOnly
+            ? null
+            : FloatingActionButton(
+                tooltip: 'Nuevo producto',
+                onPressed: () => _edit(),
+                child: const Icon(Icons.add),
+              ),
         body: ProductCatalog(
-          emptyMessage: 'No hay productos.',
+          emptyMessage: widget.readOnly
+              ? 'No hay productos.'
+              : 'Añade tu primer producto con +',
           headerBuilder: _header,
+          onCategoryChanged: (category) => _cat = category,
           productSubtitle: (product) => product.isBottle
               ? 'Botella · se cuenta por unidades'
               : '${product.crateName} · ${product.unitsPerBox} uds/caja',
-          trailingBuilder: (_, product, __) => _StockTrail(
+          trailingBuilder: (_, product, inOverlay) => _ProductActions(
             product: product,
             terrace: _terrace,
             readOnly: widget.readOnly,
+            inOverlay: inOverlay,
+            onEdit: () => _edit(product),
+            onStock: () => _adjustStock(product),
+            onDelete: () => _delete(product),
           ),
           groupTrailingBuilder: (context, entry) =>
               _groupStockSummary(context, entry, terrace: _terrace),
@@ -90,7 +166,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
           Text(
             '${products.length} productos · '
             '${_terrace ? 'stock de terraza' : 'stock general'}'
-            '${widget.readOnly ? '' : ' · toca el lápiz para ajustar el stock'}',
+            '${widget.readOnly ? '' : ' · usa ⋮ para editar, ajustar stock o eliminar'}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -177,132 +253,123 @@ class _StockSummary extends StatelessWidget {
   }
 }
 
-/// Control de stock de un producto en el inventario.
+/// Acciones de un producto del catálogo: editar, ajustar stock y eliminar.
+enum _ProductAction { edit, stock, delete }
+
+/// Resumen de stock y menú de kebab de un producto.
 ///
-/// Muestra el resumen (cajas y sueltas, o botellas) junto a un lápiz que abre
-/// el diálogo de ajuste. Se usa tanto en la lista principal como en la tarjeta
-/// de variantes, de modo que un producto con una sola variante se comporta
-/// igual que las variantes de un grupo.
-class _StockTrail extends StatefulWidget {
+/// El resumen muestra las cajas completas y las unidades sobrantes (o las
+/// botellas sueltas de alcohol). El menú agrupa las tres acciones del
+/// administrador; en modo de solo lectura (mantenimiento) solo se muestra el
+/// resumen. También se usa en la tarjeta de variantes, por lo que al elegir una
+/// acción se cierra antes la tarjeta superpuesta.
+class _ProductActions extends StatelessWidget {
   final Product product;
 
-  /// `true` para mover y mostrar el stock de la terraza.
+  /// `true` para mostrar el stock de la terraza.
   final bool terrace;
 
-  /// `true` para mostrar el stock sin permitir ajustes.
+  /// `true` para ocultar las acciones de administración.
   final bool readOnly;
 
-  const _StockTrail({
+  /// `true` cuando la fila vive dentro de la tarjeta de variantes.
+  final bool inOverlay;
+
+  final VoidCallback onEdit;
+  final VoidCallback onStock;
+  final VoidCallback onDelete;
+
+  const _ProductActions({
     required this.product,
-    this.terrace = false,
-    this.readOnly = false,
+    required this.terrace,
+    required this.readOnly,
+    required this.inOverlay,
+    required this.onEdit,
+    required this.onStock,
+    required this.onDelete,
   });
-
-  @override
-  State<_StockTrail> createState() => _StockTrailState();
-}
-
-class _StockTrailState extends State<_StockTrail> {
-  bool _busy = false;
-  late int _stock;
-
-  int get _unitsPerBox => widget.product.isBottle
-      ? 1
-      : (widget.product.unitsPerBox < 1 ? 1 : widget.product.unitsPerBox);
-
-  int get _sourceStock => widget.terrace
-      ? widget.product.unitInTerraceStock
-      : widget.product.unitInStock;
-
-  bool get _enabled =>
-      !widget.readOnly && widget.product.id != null && !_busy;
-
-  @override
-  void initState() {
-    super.initState();
-    _stock = _sourceStock;
-  }
-
-  @override
-  void didUpdateWidget(covariant _StockTrail oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final oldSource = oldWidget.terrace
-        ? oldWidget.product.unitInTerraceStock
-        : oldWidget.product.unitInStock;
-    if (oldWidget.product.id != widget.product.id ||
-        oldWidget.terrace != widget.terrace ||
-        oldSource != _sourceStock) {
-      _stock = _sourceStock;
-    }
-  }
-
-  Future<void> _apply(int delta) async {
-    final id = widget.product.id;
-    if (id == null || delta == 0 || _busy) return;
-    setState(() => _busy = true);
-    try {
-      final stock = await Db.i.adjustStock(id, delta, terrace: widget.terrace);
-      if (mounted) setState(() => _stock = stock);
-    } catch (error) {
-      if (mounted) {
-        showAppSnack(context, describeDbError(error), tone: AppTone.danger);
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _openDialog() async {
-    if (!_enabled) return;
-    final delta = await showDialog<int>(
-      context: context,
-      builder: (_) => _StockDialog(
-        product: widget.product,
-        stock: _stock,
-        terrace: widget.terrace,
-      ),
-    );
-    if (delta == null || delta == 0) return;
-    await _apply(delta);
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final suffix = widget.terrace ? ' de terraza' : '';
-    final content = Padding(
+    final unitsPerBox = product.isBottle
+        ? 1
+        : (product.unitsPerBox < 1 ? 1 : product.unitsPerBox);
+    final stock = terrace ? product.unitInTerraceStock : product.unitInStock;
+    final summary = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.xs,
         vertical: AppSpacing.xxs,
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _StockSummary(
-            boxes: _stock ~/ _unitsPerBox,
-            loose: _stock % _unitsPerBox,
-            bottles: widget.product.isBottle,
-          ),
-          if (!widget.readOnly) ...[
-            const SizedBox(width: AppSpacing.xxs),
-            Icon(
-              Icons.edit_outlined,
-              size: 15,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ],
-        ],
+      child: _StockSummary(
+        boxes: stock ~/ unitsPerBox,
+        loose: stock % unitsPerBox,
+        bottles: product.isBottle,
       ),
     );
 
-    if (widget.readOnly) return content;
-    return Tooltip(
-      message: 'Ajustar stock$suffix',
-      child: InkWell(
-        onTap: _enabled ? _openDialog : null,
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        child: content,
-      ),
+    if (readOnly) return summary;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        summary,
+        PopupMenuButton<_ProductAction>(
+          tooltip: 'Opciones de ${product.name}',
+          icon: const Icon(Icons.more_vert),
+          onSelected: (action) {
+            if (inOverlay) Navigator.of(context).pop();
+            switch (action) {
+              case _ProductAction.edit:
+                onEdit();
+              case _ProductAction.stock:
+                onStock();
+              case _ProductAction.delete:
+                onDelete();
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: _ProductAction.edit,
+              child: Row(
+                children: [
+                  Icon(Icons.edit_outlined, size: 20),
+                  SizedBox(width: 12),
+                  Text('Editar producto'),
+                ],
+              ),
+            ),
+            const PopupMenuItem(
+              value: _ProductAction.stock,
+              child: Row(
+                children: [
+                  Icon(Icons.inventory_2_outlined, size: 20),
+                  SizedBox(width: 12),
+                  Text('Editar stock'),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(),
+            PopupMenuItem(
+              value: _ProductAction.delete,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.delete_outline,
+                    size: 20,
+                    color: theme.colorScheme.error,
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'Eliminar producto',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -358,7 +425,7 @@ class _StockDialogState extends State<_StockDialog> {
     String units(int value) =>
         bottle ? '$value ${value == 1 ? 'botella' : 'botellas'}' : '$value uds';
     return AlertDialog(
-      title: Text('Ajustar stock$suffix'),
+      title: Text('Editar stock$suffix'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -124,17 +124,17 @@ lib/
     tasks.dart           "Tareas": listado, filtros, alta/edición y cambio de estado.
     forced_password.dart Bloqueo hasta cambiar la contraseña temporal.
     admin/
-      admin.dart         "Admin": pestañas Calendario, Productos, Inventario e Incidencias.
+      admin.dart         "Admin": pestañas Calendario, Inventario e Incidencias.
       calendario.dart    "Calendario": mes, días trabajados, excepciones, detalle del día y previsión.
-      productos.dart     "Productos": CRUD de catálogo (diálogo de alta/edición).
-      inventario.dart    "Inventario": catálogo con stock general o de terraza (selector) y ajuste manual.
+      inventario.dart    "Inventario": catálogo con stock general o de terraza (selector), alta/edición, ajuste manual y eliminación desde el menú de kebab.
+      product_form_dialog.dart Diálogo y carga de opciones para alta/edición de producto.
   widgets/
     app_ui.dart          Componentes compartidos: AppSectionCard, MutedText, WarningLine, AppErrorState, AppStatsRow, snack y confirmación.
     shift_ui.dart        floorIcon, ShiftStatusChip y FloorShiftTabs (pestañas por planta).
     user_avatar.dart     Avatar compartido: foto de Storage o inicial de respaldo.
     notification_bell.dart Campana de Inicio: badge de no leídos, listado persistente y permiso del navegador / Web Push.
     month_calendar.dart  Calendario mensual reutilizable.
-    category_tabs.dart   Pestañas por categoría (reutilizado en Lista y Productos).
+    category_tabs.dart   Pestañas por categoría (reutilizado en Lista e Inventario).
   img/                   Imágenes de productos/grupos referenciadas por ruta (assets).
 supabase/
   config.toml            Configuración de Supabase CLI (auth local sin confirmación).
@@ -498,8 +498,9 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   (`NavigationRail`), compacto en ventanas estrechas y extendido a partir de
   1080 px; en el resto de plataformas se usa `NavigationBar` en móvil y menú
   lateral cuando el ancho supera 840 px. Inicio es la primera pestaña; Lista,
-  Turnos, Tareas y Cuenta son comunes. Admin agrupa Calendario, Productos,
-  Inventario e Incidencias y solo aparece para `UserRole.admin`. En tablet y escritorio el
+  Turnos, Tareas y Cuenta son comunes. Admin agrupa Calendario, Inventario
+  (catálogo y stock unificados) e Incidencias y solo aparece para
+  `UserRole.admin`. En tablet y escritorio el
   Calendario de Admin usa dos columnas (mes y leyenda a la izquierda, detalle del
   día seleccionado y previsión a la derecha); en móvil se apila en una columna.
   La previsión está integrada en el detalle del día del Calendario: se muestra
@@ -516,11 +517,12 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   del equipo ve solo las suyas y puede cambiar su estado.
 - **Inventario** (`screens/admin/inventario.dart`): catálogo con un selector
   **General / Terraza** que cambia tanto el stock que se muestra como el que se
-  ajusta (botones ± y diálogo por cajas/unidades). El de terraza es independiente
-  y solo lo mueven la lista de la planta Terraza y ese ajuste manual. Las
-  botellas viven en la pestaña **Alcohol**, agrupadas por tipo (Ron, Whisky…) y
-  con la marca como subcategoría; se muestran y ajustan como **botellas**, no
-  como cajas.
+  ajusta. El de terraza es independiente y solo lo mueven la lista de la planta
+  Terraza y ese ajuste manual. Cada producto tiene un menú de kebab con **Editar
+  producto**, **Editar stock** (diálogo por cajas/unidades o botellas) y
+  **Eliminar producto**; el alta se hace con el botón `+`. Las botellas viven en
+  la pestaña **Alcohol**, agrupadas por tipo (Ron, Whisky…) y con la marca como
+  subcategoría; se muestran y ajustan como **botellas**, no como cajas.
 - **Paleta de colores** (`widgets/palette_picker.dart`): `PaletteTile` en Cuenta
   y `PaletteButton` para barras de acciones abren `showPalettePicker`, que
   actualiza `selectedPalette` (`theme.dart`).
@@ -735,7 +737,7 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `plan_config_dialog_test.dart` | Card de configuración: valores por defecto, vista previa, días, mínimos, turnos completos y aviso de borrado. |
 | `product_entries_test.dart` | Agrupación, etiquetas, orden, imágenes. |
 | `category_tabs_test.dart` | Widget: añadir/quitar categorías y alternar pantalla sin excepciones. |
-| `admin_tabs_test.dart` | Pestañas internas de Admin (Calendario, Productos, Inventario e Incidencias). |
+| `admin_tabs_test.dart` | Pestañas internas de Admin (Calendario, Inventario e Incidencias). |
 | `incidents_test.dart` | Lectura de incidencias, categorías, estados, autoría y validación. |
 | `tasks_test.dart` | Días de rutina, `BarTask.fromRow`, roles nuevos, programación por día, validación y vencimiento. |
 | `maintainer_tasks_card_test.dart` | Widget: tareas rutinarias y con fecha de hoy en Inicio, y acceso a Tareas. |

@@ -79,7 +79,7 @@ idempotente. La décima rellena `product.image` con el asset de `lib/img/` que
 corresponde a cada producto que no tenía imagen (Heineken, Sol, Desperados,
 variantes de Coca-Cola Zero y Bliss, zumos, Fanta, aguas, Monster, Limón y
 Nada...). Solo escribe donde la imagen está vacía, así que no pisa lo que se
-haya cambiado desde Admin → Productos. La undécima añade `night.finalized_at` y
+haya cambiado desde Admin → Inventario. La undécima añade `night.finalized_at` y
 la RPC `finalize_night(date, floor)`: «Finalizar jornada» deja de precargar esa
 lista en la pestaña Lista (el consumo se conserva para stock, plan e histórico),
 y guardar una lista nueva la reabre. La duodécima añade
@@ -96,7 +96,7 @@ categoría **Alcohol**, **grupos** = tipo (Ron, Whisky, Ginebra, Vodka, Licor,
 Tequila, Brandy) y **subcategorías** = marca (Havana Club, Barceló, Brugal,
 Johnnie Walker…). La decimoquinta reubica los datos si la decimocuarta o la
 decimotercera ya estaban aplicadas y siembra las marcas habituales. Las botellas
-concretas se crean desde Admin → Productos (categoría Alcohol, grupo = tipo,
+concretas se crean desde Admin → Inventario (categoría Alcohol, grupo = tipo,
 subcategoría = marca); los botones «+» de esos desplegables permiten añadir
 grupos o subcategorías nuevas. La decimosexta repara `save_product` cuando la
 API responde «Could not find the function public.save_product(…) in the schema
