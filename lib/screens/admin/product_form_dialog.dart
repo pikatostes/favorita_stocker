@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app_design.dart';
 import '../../db.dart';
 import '../../models.dart';
 
@@ -341,6 +342,139 @@ class _ProductDialogState extends State<_ProductDialog> {
     onSaved(value);
   }
 
+  Widget _sectionTitle(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    String? subtitle,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: scheme.primaryContainer,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+          ),
+          child: Icon(icon, size: 18, color: scheme.onPrimaryContainer),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (subtitle != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _infoBanner(BuildContext context, String message) {
+    final colors = appToneColors(context, AppTone.info);
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.background,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, size: 18, color: colors.foreground),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colors.foreground,
+                    height: 1.35,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _addButton({
+    required String tooltip,
+    required VoidCallback? onPressed,
+  }) =>
+      SizedBox(
+        width: 48,
+        height: 48,
+        child: IconButton.filledTonal(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          padding: EdgeInsets.zero,
+          icon: const Icon(Icons.add, size: 20),
+        ),
+      );
+
+  /// Dos campos lado a lado en anchos amplios; apilados en móvil.
+  Widget _pair(Widget first, Widget second) => LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 420) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                first,
+                const SizedBox(height: AppSpacing.md),
+                second,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: first),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: second),
+            ],
+          );
+        },
+      );
+
+  /// Rejilla de campos numéricos: tres columnas en escritorio y dos en móvil.
+  Widget _fieldGrid(List<Widget> fields) => LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = AppSpacing.md;
+          final columns = constraints.maxWidth >= 460 ? 3 : 2;
+          final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final field in fields) SizedBox(width: width, child: field),
+            ],
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     // Se incluye el valor elegido aunque todavía no exista en la BD: al pulsar
@@ -355,253 +489,367 @@ class _ProductDialogState extends State<_ProductDialog> {
       subcategories.add(_subcategory!);
     }
 
-    return AlertDialog(
-      title:
-          Text(widget.product == null ? 'Nuevo producto' : 'Editar producto'),
-      content: SingleChildScrollView(
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final media = MediaQuery.of(context);
+    final editing = widget.product != null;
+    final mobile = media.size.width < AppBreakpoints.mobileMax;
+    final maxHeight =
+        (media.size.height - media.viewInsets.bottom - AppSpacing.xl * 2)
+            .clamp(160.0, 900.0)
+            .toDouble();
+
+    return Dialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: mobile ? AppSpacing.md : AppSpacing.xl,
+        vertical: AppSpacing.xl,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 600, maxHeight: maxHeight),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Nombre'),
-            ),
-            DropdownButtonFormField<String>(
-              initialValue: _category.isEmpty ? null : _category,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Categoría'),
-              items: [
-                for (final c in widget.options.categories)
-                  DropdownMenuItem<String>(
-                    value: c,
-                    child: Text(c, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                final bottle = _bottleBox;
-                setState(() {
-                  _category = v;
-                  _group = null;
-                  _subcategory = null;
-                  if (_isAlcohol) {
-                    // Categoría Alcohol: caja de botellas fija.
-                    if (bottle != null) {
-                      _boxType = bottle.name;
-                      _fillBox(bottle);
-                    }
-                  } else if (_isBottle) {
-                    // Al salir de Alcohol no se queda con la caja de botella.
-                    final other = widget.options.boxes.where(
-                      (box) => !box.isBottle,
-                    );
-                    if (other.isNotEmpty) {
-                      _boxType = other.first.name;
-                      _fillBox(other.first);
-                    }
-                  }
-                });
-              },
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _group,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Grupo de variantes',
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh,
+                border: Border(
+                  bottom: BorderSide(color: scheme.outlineVariant),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: scheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(AppRadii.md),
                     ),
-                    items: [
-                      for (final g in groups)
-                        DropdownMenuItem<String>(
-                          value: g,
-                          child: Text(g, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: groups.isEmpty
-                        ? null
-                        : (v) => setState(() {
-                              _group = v;
-                              _subcategory = null;
-                            }),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Añadir un grupo',
-                  icon: const Icon(Icons.add),
-                  onPressed: () => _addName(
-                    title: 'Nuevo grupo de variantes',
-                    label: 'Nombre del grupo',
-                    onSaved: (name) => setState(() {
-                      _group = name;
-                      _subcategory = null;
-                    }),
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _subcategory,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Subcategoría (opcional)',
+                    child: Icon(
+                      editing ? Icons.edit_outlined : Icons.add_box_outlined,
+                      size: 22,
+                      color: scheme.onPrimaryContainer,
                     ),
-                    items: [
-                      for (final s in subcategories)
-                        DropdownMenuItem<String>(
-                          value: s,
-                          child: Text(s, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: _group == null || subcategories.isEmpty
-                        ? null
-                        : (v) => setState(() => _subcategory = v),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Añadir una subcategoría',
-                  icon: const Icon(Icons.add),
-                  onPressed: _group == null
-                      ? null
-                      : () => _addName(
-                            title: 'Nueva subcategoría',
-                            label: 'Nombre de la subcategoría',
-                            onSaved: (name) =>
-                                setState(() => _subcategory = name),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          editing ? 'Editar producto' : 'Nuevo producto',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
-                ),
-              ],
-            ),
-            TextField(
-              controller: image,
-              decoration: const InputDecoration(
-                labelText: 'Imagen del producto (ruta o URI)',
-              ),
-            ),
-            TextField(
-              controller: groupImage,
-              decoration: const InputDecoration(
-                labelText: 'Imagen general del grupo (ruta o URI)',
-              ),
-            ),
-            DropdownButtonFormField<String>(
-              initialValue: _boxType.isEmpty ? null : _boxType,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Tipo de caja (Cerveza, Cola…)',
-              ),
-              items: [
-                for (final b in widget.options.boxes)
-                  DropdownMenuItem<String>(
-                    value: b.name,
-                    child: Text(b.name, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: _isAlcohol
-                  ? null
-                  : (v) {
-                      if (v == null) return;
-                      setState(() {
-                        _boxType = v;
-                        _fillBox(widget.options.boxFor(v));
-                      });
-                    },
-            ),
-            if (_isBottle)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Se cuenta por botellas y no entra en el montaje ni en la '
-                  'previsión. Categoría «Alcohol», grupo = tipo (Ron, Whisky…) '
-                  'y subcategoría = marca (Barceló, Brugal…).',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                ),
-              ),
-            TextField(
-              controller: units,
-              enabled: !_isBottle,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Unidades por caja',
-              ),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: size,
-                    enabled: !_isBottle,
-                    keyboardType: _decimal,
-                    decoration: const InputDecoration(labelText: 'Tamaño'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: height,
-                    enabled: !_isBottle,
-                    keyboardType: _decimal,
-                    decoration: const InputDecoration(labelText: 'Altura'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: width,
-                    enabled: !_isBottle,
-                    keyboardType: _decimal,
-                    decoration: const InputDecoration(labelText: 'Ancho'),
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: format,
-                    enabled: !_isBottle,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Formato'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: trip,
-                    enabled: !_isBottle,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Cajas por viaje',
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          editing
+                              ? widget.product!.name
+                              : 'Añade un producto al catálogo',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              _isBottle
-                  ? 'Las botellas se cuentan de una en una: el tipo de caja '
-                      '«Botella» no se puede cambiar.'
-                  : 'Los datos de la caja se comparten entre todos los productos de ese tipo.',
-              style: Theme.of(context).textTheme.bodySmall,
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _sectionTitle(
+                      context,
+                      icon: Icons.sell_outlined,
+                      title: 'Datos del producto',
+                      subtitle:
+                          'Identificación, clasificación e imágenes del catálogo.',
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    TextField(
+                      controller: name,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(labelText: 'Nombre'),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    _pair(
+                      DropdownButtonFormField<String>(
+                        initialValue: _category.isEmpty ? null : _category,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Categoría',
+                        ),
+                        items: [
+                          for (final c in widget.options.categories)
+                            DropdownMenuItem<String>(
+                              value: c,
+                              child: Text(c, overflow: TextOverflow.ellipsis),
+                            ),
+                        ],
+                        onChanged: (v) {
+                          if (v == null) return;
+                          final bottle = _bottleBox;
+                          setState(() {
+                            _category = v;
+                            _group = null;
+                            _subcategory = null;
+                            if (_isAlcohol) {
+                              // Categoría Alcohol: caja de botellas fija.
+                              if (bottle != null) {
+                                _boxType = bottle.name;
+                                _fillBox(bottle);
+                              }
+                            } else if (_isBottle) {
+                              // Al salir de Alcohol no se queda con la caja de
+                              // botella.
+                              final other = widget.options.boxes.where(
+                                (box) => !box.isBottle,
+                              );
+                              if (other.isNotEmpty) {
+                                _boxType = other.first.name;
+                                _fillBox(other.first);
+                              }
+                            }
+                          });
+                        },
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _group,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Grupo de variantes',
+                              ),
+                              items: [
+                                for (final g in groups)
+                                  DropdownMenuItem<String>(
+                                    value: g,
+                                    child: Text(
+                                      g,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: groups.isEmpty
+                                  ? null
+                                  : (v) => setState(() {
+                                        _group = v;
+                                        _subcategory = null;
+                                      }),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          _addButton(
+                            tooltip: 'Añadir un grupo',
+                            onPressed: () => _addName(
+                              title: 'Nuevo grupo de variantes',
+                              label: 'Nombre del grupo',
+                              onSaved: (name) => setState(() {
+                                _group = name;
+                                _subcategory = null;
+                              }),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _subcategory,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Subcategoría (opcional)',
+                            ),
+                            items: [
+                              for (final s in subcategories)
+                                DropdownMenuItem<String>(
+                                  value: s,
+                                  child: Text(
+                                    s,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: _group == null || subcategories.isEmpty
+                                ? null
+                                : (v) => setState(() => _subcategory = v),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        _addButton(
+                          tooltip: 'Añadir una subcategoría',
+                          onPressed: _group == null
+                              ? null
+                              : () => _addName(
+                                    title: 'Nueva subcategoría',
+                                    label: 'Nombre de la subcategoría',
+                                    onSaved: (name) =>
+                                        setState(() => _subcategory = name),
+                                  ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    _pair(
+                      TextField(
+                        controller: image,
+                        decoration: const InputDecoration(
+                          labelText: 'Imagen del producto',
+                          hintText: 'Ruta o URI (opcional)',
+                        ),
+                      ),
+                      TextField(
+                        controller: groupImage,
+                        decoration: const InputDecoration(
+                          labelText: 'Imagen del grupo',
+                          hintText: 'Ruta o URI (opcional)',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    Divider(height: 1, color: scheme.outlineVariant),
+                    const SizedBox(height: AppSpacing.xl),
+                    _sectionTitle(
+                      context,
+                      icon: Icons.inventory_2_outlined,
+                      title: 'Caja y medidas',
+                      subtitle: _isBottle
+                          ? 'Se cuenta por botellas; no entra en el montaje ni en la previsión.'
+                          : 'Los datos de la caja se comparten entre todos los productos de ese tipo.',
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    DropdownButtonFormField<String>(
+                      initialValue: _boxType.isEmpty ? null : _boxType,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'Tipo de caja',
+                        helperText: _isAlcohol
+                            ? 'Fijo para la categoría Alcohol'
+                            : 'Cerveza, Cola, Botella…',
+                      ),
+                      items: [
+                        for (final b in widget.options.boxes)
+                          DropdownMenuItem<String>(
+                            value: b.name,
+                            child:
+                                Text(b.name, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: _isAlcohol
+                          ? null
+                          : (v) {
+                              if (v == null) return;
+                              setState(() {
+                                _boxType = v;
+                                _fillBox(widget.options.boxFor(v));
+                              });
+                            },
+                    ),
+                    if (_isBottle) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _infoBanner(
+                        context,
+                        'Categoría «Alcohol»: el grupo es el tipo (Ron, Whisky…) '
+                        'y la subcategoría, la marca (Barceló, Brugal…).',
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.lg),
+                    _fieldGrid([
+                      TextField(
+                        controller: units,
+                        enabled: !_isBottle,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Unidades por caja',
+                        ),
+                      ),
+                      TextField(
+                        controller: size,
+                        enabled: !_isBottle,
+                        keyboardType: _decimal,
+                        decoration: const InputDecoration(labelText: 'Tamaño'),
+                      ),
+                      TextField(
+                        controller: height,
+                        enabled: !_isBottle,
+                        keyboardType: _decimal,
+                        decoration: const InputDecoration(labelText: 'Altura'),
+                      ),
+                      TextField(
+                        controller: width,
+                        enabled: !_isBottle,
+                        keyboardType: _decimal,
+                        decoration: const InputDecoration(labelText: 'Ancho'),
+                      ),
+                      TextField(
+                        controller: format,
+                        enabled: !_isBottle,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Formato',
+                        ),
+                      ),
+                      TextField(
+                        controller: trip,
+                        enabled: !_isBottle,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Cajas por viaje',
+                        ),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                border: Border(
+                  top: BorderSide(color: scheme.outlineVariant),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancelar'),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  FilledButton.icon(
+                    onPressed: _save,
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Guardar'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(onPressed: _save, child: const Text('Guardar')),
-      ],
     );
   }
 }
