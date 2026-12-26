@@ -895,11 +895,13 @@ class _RegistroScreenState extends State<RegistroScreen> {
     final entries = buildProductEntries(products);
     return LayoutBuilder(
       builder: (context, constraints) {
+        // En escritorio amplio la lista comparte fila con el panel de resumen,
+        // así que se reserva algo más de ancho por tarjeta.
         final columns = AppBreakpoints.gridColumns(
           constraints.maxWidth,
           min: 2,
           max: 5,
-          minTileWidth: 150,
+          minTileWidth: context.isWideLayout ? 180 : 150,
         );
         return GridView.builder(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -1470,10 +1472,13 @@ class _RegistroScreenState extends State<RegistroScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, pageConstraints) {
-            final contentWidth =
-                pageConstraints.maxWidth > AppBreakpoints.contentMaxWidth
-                    ? AppBreakpoints.contentMaxWidth
-                    : pageConstraints.maxWidth;
+            final isWide = context.isWideLayout;
+            final maxContentWidth = isWide
+                ? AppBreakpoints.wideContentMaxWidth
+                : AppBreakpoints.contentMaxWidth;
+            final contentWidth = pageConstraints.maxWidth > maxContentWidth
+                ? maxContentWidth
+                : pageConstraints.maxWidth;
             return FutureBuilder<List<Product>>(
               future: _future,
               builder: (_, snapshot) {
@@ -1481,6 +1486,8 @@ class _RegistroScreenState extends State<RegistroScreen> {
                 final summary = products == null
                     ? (products: 0, boxes: 0, units: 0)
                     : _summary(products);
+                final showWidePanel =
+                    isWide && products != null && products.isNotEmpty;
                 return Column(
                   children: [
                     Expanded(
@@ -1511,14 +1518,39 @@ class _RegistroScreenState extends State<RegistroScreen> {
                                 child: _header(),
                               ),
                               Expanded(
-                                child: _content(snapshot),
+                                child: showWidePanel
+                                    ? Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Expanded(child: _content(snapshot)),
+                                          const SizedBox(
+                                            width: AppSpacing.lg,
+                                          ),
+                                          SizedBox(
+                                            width: 320,
+                                            child: SingleChildScrollView(
+                                              padding: const EdgeInsets.only(
+                                                right: AppSpacing.xl,
+                                                bottom: AppSpacing.md,
+                                              ),
+                                              child: _wideSummaryPanel(
+                                                summary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : _content(snapshot),
                               ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                    if (products != null && products.isNotEmpty)
+                    if (!showWidePanel &&
+                        products != null &&
+                        products.isNotEmpty)
                       MontajeActionBar(
                         contentWidth: contentWidth,
                         products: summary.products,
@@ -1534,6 +1566,91 @@ class _RegistroScreenState extends State<RegistroScreen> {
             );
           },
         ),
+      ),
+    );
+  }
+
+  /// Panel lateral de resumen y acciones para escritorio amplio. Mantiene
+  /// siempre visibles el total del pedido y el guardado sin tapar la lista.
+  Widget _wideSummaryPanel(({int products, int boxes, int units}) summary) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.receipt_long_outlined,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'Resumen de montaje',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Pedido de ${_floor.label.toLowerCase()}.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            _wideMetric('Productos', summary.products),
+            _wideMetric('Cajas', summary.boxes),
+            _wideMetric('Unidades', summary.units),
+            const SizedBox(height: AppSpacing.lg),
+            if (_hasSavedNight && !_finalized) ...[
+              OutlinedButton.icon(
+                onPressed: _finalize,
+                icon: const Icon(Icons.task_alt, size: 18),
+                label: const Text('Finalizar lista'),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            FilledButton.icon(
+              onPressed: _save,
+              icon: const Icon(Icons.inventory_2_outlined, size: 19),
+              label: const Text('Guardar y montar cajas'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _wideMetric(String label, int value) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Text(
+            '$value',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

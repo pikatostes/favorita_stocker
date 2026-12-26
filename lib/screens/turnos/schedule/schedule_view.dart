@@ -274,8 +274,8 @@ class ScheduleView extends StatelessWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: AppBreakpoints.contentMaxWidth,
+        constraints: BoxConstraints(
+          maxWidth: context.operationalMaxWidth,
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -283,6 +283,7 @@ class ScheduleView extends StatelessWidget {
             // izquierda y los turnos del día elegido a la derecha. En móvil
             // se mantiene una única columna apilada.
             final wide = constraints.maxWidth >= AppBreakpoints.tabletMin;
+            final wideLayout = context.isWideLayout;
 
             if (!wide) {
               return ListView(
@@ -312,14 +313,20 @@ class ScheduleView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    flex: 3,
+                    flex: wideLayout ? 1 : 3,
                     child: SingleChildScrollView(child: calendar),
                   ),
                   const SizedBox(width: AppSpacing.lg),
-                  Expanded(
-                    flex: 2,
-                    child: SingleChildScrollView(child: details),
-                  ),
+                  if (wideLayout)
+                    SizedBox(
+                      width: 520,
+                      child: SingleChildScrollView(child: details),
+                    )
+                  else
+                    Expanded(
+                      flex: 2,
+                      child: SingleChildScrollView(child: details),
+                    ),
                 ],
               ),
             );

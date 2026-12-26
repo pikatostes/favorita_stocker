@@ -47,13 +47,18 @@ class HomeContent extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= AppBreakpoints.twoColumnContent;
+        // En escritorio amplio las incidencias se integran en las columnas del
+        // panel en lugar de quedar como una tarjeta suelta debajo.
+        final integrateIncidents = wide && context.isWideLayout;
         final padding = _pagePadding(constraints.maxWidth);
+        final maxWidth = context.operationalMaxWidth;
 
         return ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
           children: [
             AppContentFrame(
+              maxWidth: maxWidth,
               padding: padding.copyWith(bottom: AppSpacing.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -69,17 +74,21 @@ class HomeContent extends StatelessWidget {
                     MaintenanceListCard(data: data, onOpen: onOpenPlan),
                     const SizedBox(height: AppSpacing.lg),
                   ],
-                  _roleCards(wide: wide),
+                  _roleCards(
+                    wide: wide,
+                    integrateIncidents: integrateIncidents,
+                  ),
                 ],
               ),
             ),
-            // Tarjeta separada del resto para que el listado de incidencias
-            // solo monte su estado (y consulte la BD) cuando entra en
-            // pantalla, no al abrir Inicio.
-            AppContentFrame(
-              padding: padding.copyWith(top: 0),
-              child: const IncidentsCard(),
-            ),
+            // En pantallas pequeñas las incidencias van aparte para que su
+            // estado solo se monte al entrar en pantalla.
+            if (!integrateIncidents)
+              AppContentFrame(
+                maxWidth: maxWidth,
+                padding: padding.copyWith(top: 0),
+                child: const IncidentsCard(),
+              ),
           ],
         );
       },
@@ -87,7 +96,11 @@ class HomeContent extends StatelessWidget {
   }
 
   /// Tarjetas principales del rol: admin ve planificación; el resto, su día.
-  Widget _roleCards({required bool wide}) {
+  Widget _roleCards({
+    required bool wide,
+    required bool integrateIncidents,
+  }) {
+    const incidents = IncidentsCard();
     if (user?.role == UserRole.admin) {
       final tonight = AdminTonightCard(data: data);
       final planning = AdminPlanningCard(
@@ -96,21 +109,26 @@ class HomeContent extends StatelessWidget {
         onGenerate: onGenerate,
         onPublish: onPublish,
       );
-      return wide
-          ? _HomeColumns(left: tonight, right: planning)
-          : _StackedCards(children: [tonight, planning]);
+      if (!wide) return _StackedCards(children: [tonight, planning]);
+      return _HomeColumns(
+        left: integrateIncidents
+            ? _StackedCards(children: [tonight, incidents])
+            : tonight,
+        right: planning,
+      );
     }
 
     final myDay = MyDayCard(data: data, user: user);
     final tonight = EmployeeTonightCard(data: data);
-    return wide
-        ? _HomeColumns(
-            left: myDay,
-            right: tonight,
-            leftFlex: 2,
-            rightFlex: 3,
-          )
-        : _StackedCards(children: [myDay, tonight]);
+    if (!wide) return _StackedCards(children: [myDay, tonight]);
+    return _HomeColumns(
+      left: myDay,
+      right: integrateIncidents
+          ? _StackedCards(children: [tonight, incidents])
+          : tonight,
+      leftFlex: 2,
+      rightFlex: 3,
+    );
   }
 
   EdgeInsets _pagePadding(double width) {

@@ -1,7 +1,7 @@
 # ai.md — Guía del proyecto para agentes IA
 
 > Documento de consulta rápida. Léelo **antes** de tocar código.
-> Última revisión: 2026-10-20.
+> Última revisión: 2026-12-26.
 
 ---
 
@@ -493,6 +493,16 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
 
 ## 8. UI y patrones (`screens/`, `widgets/`)
 
+- **Escritorio amplio** (`AppBreakpoints.wideMin = 1440`): a partir de este
+  ancho de ventana (`context.isWideLayout`) las vistas operativas aprovechan el
+  espacio extra sin cambiar móvil/tablet: el ancho máximo sube a
+  `wideContentMaxWidth` (1640), Inventario usa rejilla de 2–3 columnas, Tareas
+  e Incidencias pasan a panel lateral de filtros/resumen con tarjetas en dos
+  columnas, Listas reparte las plantas en dos columnas, Registro mueve el
+  resumen y las acciones a un panel lateral fijo, Horario y Calendario fijan
+  el detalle del día a 520 px y Inicio integra `IncidentsCard` dentro de sus
+  columnas en lugar de dejarla debajo. Por debajo de 1440 se conservan los
+  layouts anteriores.
 - **Navegación**: `HomeScreen` con `IndexedStack` y una navegación adaptativa
   (`homeNavigationMode`): en **web** siempre es un **menú lateral a la izquierda**
   (`NavigationRail`), compacto en ventanas estrechas y extendido a partir de
@@ -643,7 +653,9 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
     borrarlo (con confirmación); el empleado toca su turno publicado para
     confirmarlo y no puede editar los de nadie. En tablet y escritorio el
     horario usa dos columnas independientes (calendario a la izquierda y turnos
-    del día a la derecha); en móvil se apila en una sola columna.
+    del día a la derecha); en móvil se apila en una sola columna. En escritorio
+    amplio el detalle del día queda fijado a 520 px y el calendario ocupa el
+    resto del ancho operativo.
     En la cabecera del día, junto a **Generar día**, el administrador tiene
     **Publicar día**: publica solo los borradores de esa fecha y se desactiva
     cuando no quedan borradores.
@@ -700,7 +712,8 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   La acción «Guardar y montar cajas» de la barra inferior también se reduce a un
   botón compacto de 40 px con el color primario (icono y «Guardar», 128 px de
   ancho mínimo) a la derecha del resumen, nunca a todo el ancho. En tablet y escritorio se mantienen los controles y el botón
-  anchos.
+  anchos; en escritorio amplio (≥1440 px) la barra inferior se sustituye por un
+  panel lateral fijo con el resumen de productos/cajas/unidades y las acciones.
 - **Confirmación de la lista** (`screens/confirmar_lista.dart`): al pulsar
   "Guardar y montar cajas" en Lista se abre una pantalla intermedia con el
   resumen del pedido (por categoría, cajas/sueltos y totales). Solo si se

@@ -15,11 +15,23 @@ abstract final class AppBreakpoints {
   /// Escritorio: 1024 px o más.
   static const double desktopMin = 1024;
 
+  /// Escritorio amplio: 1440 px o más de ancho de ventana. A partir de aquí
+  /// las vistas operativas usan paneles laterales, rejillas de varias columnas
+  /// y un ancho de contenido mayor.
+  static const double wideMin = 1440;
+
   /// A partir de este ancho de contenido el dashboard usa dos columnas.
   static const double twoColumnContent = 900;
 
   /// Ancho máximo del contenido para no estirar tarjetas en monitores grandes.
   static const double contentMaxWidth = 1240;
+
+  /// Ancho máximo del contenido operativo en pantallas amplias. Las vistas de
+  /// lectura y los formularios mantienen límites más estrechos.
+  static const double wideContentMaxWidth = 1640;
+
+  /// A partir de este ancho de contenido el dashboard usa tres columnas.
+  static const double threeColumnContent = 1280;
 
   /// Ancho recomendado para pantallas de lectura/formularios.
   static const double formMaxWidth = 720;
@@ -40,6 +52,12 @@ abstract final class AppBreakpoints {
       width >= tabletMin && width < desktopMin;
 
   static bool isDesktop(double width) => width >= desktopMin;
+
+  static bool isWide(double width) => width >= wideMin;
+
+  /// Ancho máximo de una vista operativa según el ancho de ventana.
+  static double operationalWidth(double windowWidth) =>
+      isWide(windowWidth) ? wideContentMaxWidth : contentMaxWidth;
 
   /// Máximo de columnas razonable para una rejilla de tarjetas.
   static int gridColumns(
@@ -250,6 +268,11 @@ extension AppLayoutContext on BuildContext {
   bool get isMobileLayout => AppBreakpoints.isMobile(appWidth);
   bool get isTabletLayout => AppBreakpoints.isTablet(appWidth);
   bool get isDesktopLayout => AppBreakpoints.isDesktop(appWidth);
+  bool get isWideLayout => AppBreakpoints.isWide(appWidth);
+
+  /// Ancho máximo para vistas operativas: se amplía en escritorio amplio.
+  double get operationalMaxWidth => AppBreakpoints.operationalWidth(appWidth);
+
   AppSemanticColors get semanticColors => AppSemanticColors.of(this);
 
   /// Padding exterior coherente según el tamaño de ventana.

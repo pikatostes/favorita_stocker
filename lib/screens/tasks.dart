@@ -227,48 +227,81 @@ class _TasksScreenState extends State<TasksScreen> {
         ),
       );
 
-  Widget _filters() => Card(
+  Widget _filters({bool sidebar = false}) {
+    final fields = <Widget>[
+      _filterField<TaskStatus>(
+        label: 'Estado',
+        value: _status,
+        width: sidebar ? double.infinity : 190,
+        items: [
+          const DropdownMenuItem<TaskStatus?>(
+            value: null,
+            child: Text('Todos los estados'),
+          ),
+          for (final status in TaskStatus.values)
+            DropdownMenuItem<TaskStatus?>(
+              value: status,
+              child: Text(status.label),
+            ),
+        ],
+        onChanged: (value) => _status = value,
+      ),
+      _filterField<JobPosition>(
+        label: 'Rol destinatario',
+        value: _role,
+        width: sidebar ? double.infinity : 220,
+        items: [
+          const DropdownMenuItem<JobPosition?>(
+            value: null,
+            child: Text('Todos los roles'),
+          ),
+          for (final role in JobPosition.values)
+            DropdownMenuItem<JobPosition?>(
+              value: role,
+              child: Text(role.label),
+            ),
+        ],
+        onChanged: (value) => _role = value,
+      ),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: sidebar
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < fields.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpacing.md),
+                    fields[i],
+                  ],
+                ],
+              )
+            : Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.md,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: fields,
+              ),
+      ),
+    );
+  }
+
+  Widget _summaryCard(List<BarTask> tasks) => Card(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
-          child: Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _filterField<TaskStatus>(
-                label: 'Estado',
-                value: _status,
-                width: 190,
-                items: [
-                  const DropdownMenuItem<TaskStatus?>(
-                    value: null,
-                    child: Text('Todos los estados'),
-                  ),
-                  for (final status in TaskStatus.values)
-                    DropdownMenuItem<TaskStatus?>(
-                      value: status,
-                      child: Text(status.label),
+              Text(
+                'Resumen',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                ],
-                onChanged: (value) => _status = value,
               ),
-              _filterField<JobPosition>(
-                label: 'Rol destinatario',
-                value: _role,
-                width: 220,
-                items: [
-                  const DropdownMenuItem<JobPosition?>(
-                    value: null,
-                    child: Text('Todos los roles'),
-                  ),
-                  for (final role in JobPosition.values)
-                    DropdownMenuItem<JobPosition?>(
-                      value: role,
-                      child: Text(role.label),
-                    ),
-                ],
-                onChanged: (value) => _role = value,
-              ),
+              const SizedBox(height: AppSpacing.sm),
+              _summary(tasks),
             ],
           ),
         ),
@@ -309,9 +342,166 @@ class _TasksScreenState extends State<TasksScreen> {
     );
   }
 
+  Widget _pageHeader(List<AppUser> users) => AppPageHeader(
+        eyebrow: 'Operación',
+        title: 'Tareas',
+        subtitle: _canManage
+            ? 'Organiza las tareas del bar y asígnalas al equipo.'
+            : 'Tus tareas asignadas y su estado.',
+        actions: [
+          if (_canManage)
+            FilledButton.icon(
+              onPressed: () => _openForm(users),
+              icon: const Icon(Icons.add_task, size: 18),
+              label: const Text('Nueva tarea'),
+            ),
+        ],
+      );
+
+  Widget _emptyTasks() => AppEmptyState(
+        icon: Icons.task_alt,
+        title: 'Sin tareas',
+        message: _canManage
+            ? 'No hay tareas que coincidan con los filtros. '
+                'Pulsa «Nueva tarea» para crear una.'
+            : 'No tienes tareas asignadas con estos filtros.',
+      );
+
+  Widget _taskCard(BarTask task, List<AppUser> users) => KeyedSubtree(
+        key: task.id == null
+            ? null
+            : _taskKeys.putIfAbsent(
+                task.id!,
+                () => GlobalKey(),
+              ),
+        child: _TaskCard(
+          task: task,
+          today: _today,
+          canManage: _canManage,
+          highlighted: task.id == _highlightTaskId,
+          canChangeStatus: _canManage || task.isAssignedTo(_currentUser?.id),
+          onEdit: () => _openForm(users, task),
+          onDelete: () => _delete(task),
+          onStatus: (status) => _changeStatus(task, status),
+        ),
+      );
+
+  /// Reparte las tarjetas en columnas independientes para evitar huecos entre
+  /// filas cuando las tarjetas tienen alturas distintas.
+  Widget _wideCardColumns(List<Widget> cards, {int columns = 2}) {
+    final buckets = List.generate(columns, (_) => <Widget>[]);
+    for (var i = 0; i < cards.length; i++) {
+      buckets[i % columns].add(cards[i]);
+    }
+    Widget column(List<Widget> children) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpacing.md),
+              children[i],
+            ],
+          ],
+        );
+    if (columns <= 1) return column(buckets.first);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < buckets.length; i++) ...[
+          if (i > 0) const SizedBox(width: AppSpacing.md),
+          Expanded(child: column(buckets[i])),
+        ],
+      ],
+    );
+  }
+
   Widget _content(_TasksData data) {
     final visible = _visibleTasks(data.tasks);
     _scheduleScrollToHighlight();
+    if (!context.isWideLayout) return _narrowContent(data, visible);
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppBreakpoints.wideContentMaxWidth,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xl,
+              AppSpacing.md,
+              AppSpacing.xl,
+              AppSpacing.xl,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _pageHeader(data.users),
+                const SizedBox(height: AppSpacing.lg),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: 280,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _filters(sidebar: true),
+                              if (visible.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                _summaryCard(visible),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.lg),
+                      Expanded(
+                        child: ListView(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(
+                            bottom: AppSpacing.xxxl,
+                          ),
+                          children: [
+                            if (visible.isEmpty)
+                              _emptyTasks()
+                            else
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final columns = AppBreakpoints.gridColumns(
+                                    constraints.maxWidth,
+                                    min: 1,
+                                    max: 2,
+                                    minTileWidth: 400,
+                                  );
+                                  final cards = [
+                                    for (final task in visible)
+                                      _taskCard(task, data.users),
+                                  ];
+                                  return _wideCardColumns(
+                                    cards,
+                                    columns: columns,
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _narrowContent(_TasksData data, List<BarTask> visible) {
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -328,21 +518,7 @@ class _TasksScreenState extends State<TasksScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppPageHeader(
-                  eyebrow: 'Operación',
-                  title: 'Tareas',
-                  subtitle: _canManage
-                      ? 'Organiza las tareas del bar y asígnalas al equipo.'
-                      : 'Tus tareas asignadas y su estado.',
-                  actions: [
-                    if (_canManage)
-                      FilledButton.icon(
-                        onPressed: () => _openForm(data.users),
-                        icon: const Icon(Icons.add_task, size: 18),
-                        label: const Text('Nueva tarea'),
-                      ),
-                  ],
-                ),
+                _pageHeader(data.users),
                 const SizedBox(height: AppSpacing.lg),
                 _filters(),
                 const SizedBox(height: AppSpacing.md),
@@ -351,35 +527,10 @@ class _TasksScreenState extends State<TasksScreen> {
                   const SizedBox(height: AppSpacing.md),
                 ],
                 if (visible.isEmpty)
-                  AppEmptyState(
-                    icon: Icons.task_alt,
-                    title: 'Sin tareas',
-                    message: _canManage
-                        ? 'No hay tareas que coincidan con los filtros. '
-                            'Pulsa «Nueva tarea» para crear una.'
-                        : 'No tienes tareas asignadas con estos filtros.',
-                  )
+                  _emptyTasks()
                 else
                   for (final task in visible) ...[
-                    KeyedSubtree(
-                      key: task.id == null
-                          ? null
-                          : _taskKeys.putIfAbsent(
-                              task.id!,
-                              () => GlobalKey(),
-                            ),
-                      child: _TaskCard(
-                        task: task,
-                        today: _today,
-                        canManage: _canManage,
-                        highlighted: task.id == _highlightTaskId,
-                        canChangeStatus:
-                            _canManage || task.isAssignedTo(_currentUser?.id),
-                        onEdit: () => _openForm(data.users, task),
-                        onDelete: () => _delete(task),
-                        onStatus: (status) => _changeStatus(task, status),
-                      ),
-                    ),
+                    _taskCard(task, data.users),
                     const SizedBox(height: AppSpacing.md),
                   ],
               ],

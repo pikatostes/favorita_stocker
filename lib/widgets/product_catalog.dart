@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_design.dart';
 import '../db.dart';
 import '../models.dart';
 import '../product_entries.dart';
@@ -135,12 +136,24 @@ class _ProductCatalogState extends State<ProductCatalog> {
           );
 
           final header = widget.headerBuilder?.call(context, products);
-          if (header == null) return tabs;
-          return Column(
-            children: [
-              header,
-              Expanded(child: tabs),
-            ],
+          final Widget content = header == null
+              ? tabs
+              : Column(
+                  children: [
+                    header,
+                    Expanded(child: tabs),
+                  ],
+                );
+          // En escritorio amplio se centra el catálogo y se limita su ancho;
+          // en el resto de tamaños se conserva el diseño original.
+          if (!context.isWideLayout) return content;
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppBreakpoints.wideContentMaxWidth,
+              ),
+              child: SizedBox.expand(child: content),
+            ),
           );
         },
       );
@@ -171,21 +184,70 @@ class _CategoryList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entries = buildProductEntries(products);
-    final list = ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: listPadding,
-      itemCount: entries.length,
-      itemBuilder: (context, index) => _EntryTile(
-        entry: entries[index],
-        onProductTap: onProductTap,
-        productSubtitle: productSubtitle,
-        variantSubtitle: variantSubtitle,
-        trailingBuilder: trailingBuilder,
-        groupTrailingBuilder: groupTrailingBuilder,
-      ),
+
+    Widget asScrollable(Widget list) => onRefresh == null
+        ? list
+        : RefreshIndicator(onRefresh: onRefresh!, child: list);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useGrid = context.isWideLayout && constraints.maxWidth >= 900;
+        if (!useGrid) {
+          final list = ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: listPadding,
+            itemCount: entries.length,
+            itemBuilder: (context, index) => _EntryTile(
+              entry: entries[index],
+              onProductTap: onProductTap,
+              productSubtitle: productSubtitle,
+              variantSubtitle: variantSubtitle,
+              trailingBuilder: trailingBuilder,
+              groupTrailingBuilder: groupTrailingBuilder,
+            ),
+          );
+          return asScrollable(list);
+        }
+
+        // En pantallas amplias el catálogo pasa a una rejilla de 2–3 columnas
+        // con tarjetas compactas para aprovechar el ancho disponible.
+        final columns = AppBreakpoints.gridColumns(
+          constraints.maxWidth,
+          min: 2,
+          max: 3,
+          minTileWidth: 520,
+        );
+        final grid = GridView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: AppSpacing.md,
+            mainAxisSpacing: AppSpacing.md,
+            mainAxisExtent: 88,
+          ),
+          itemCount: entries.length,
+          itemBuilder: (context, index) => Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: _EntryTile(
+              entry: entries[index],
+              onProductTap: onProductTap,
+              productSubtitle: productSubtitle,
+              variantSubtitle: variantSubtitle,
+              trailingBuilder: trailingBuilder,
+              groupTrailingBuilder: groupTrailingBuilder,
+            ),
+          ),
+        );
+        return asScrollable(grid);
+      },
     );
-    if (onRefresh == null) return list;
-    return RefreshIndicator(onRefresh: onRefresh!, child: list);
   }
 }
 
@@ -403,8 +465,7 @@ class _ProductThumb extends StatelessWidget {
     final cleaned = path?.trim();
     // El asset se decodifica al tamaño real en pantalla (44 px de alto por la
     // densidad del dispositivo) en vez de a su resolución original.
-    final cacheWidth =
-        (size * MediaQuery.devicePixelRatioOf(context)).round();
+    final cacheWidth = (size * MediaQuery.devicePixelRatioOf(context)).round();
     final fallback = Icon(
       isGroup ? Icons.category_outlined : Icons.local_drink_outlined,
       size: size * 0.6,

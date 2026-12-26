@@ -400,8 +400,8 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
 
           return Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppBreakpoints.contentMaxWidth,
+              constraints: BoxConstraints(
+                maxWidth: context.operationalMaxWidth,
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -409,6 +409,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                   // izquierda y el detalle del día elegido a la derecha.
                   // En móvil se mantiene una única columna apilada.
                   final wide = constraints.maxWidth >= AppBreakpoints.tabletMin;
+                  final wideLayout = context.isWideLayout;
 
                   if (!wide) {
                     return ListView(
@@ -437,14 +438,20 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          flex: 3,
+                          flex: wideLayout ? 1 : 3,
                           child: SingleChildScrollView(child: calendar),
                         ),
                         const SizedBox(width: AppSpacing.lg),
-                        Expanded(
-                          flex: 2,
-                          child: SingleChildScrollView(child: details),
-                        ),
+                        if (wideLayout)
+                          SizedBox(
+                            width: 520,
+                            child: SingleChildScrollView(child: details),
+                          )
+                        else
+                          Expanded(
+                            flex: 2,
+                            child: SingleChildScrollView(child: details),
+                          ),
                       ],
                     ),
                   );

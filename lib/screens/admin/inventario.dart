@@ -136,41 +136,55 @@ class _InventarioScreenState extends State<InventarioScreen> {
 
   Widget _header(BuildContext context, List<Product> products) {
     final theme = Theme.of(context);
+    final selector = SegmentedButton<bool>(
+      segments: const [
+        ButtonSegment(
+          value: false,
+          icon: Icon(Icons.storefront_outlined),
+          label: Text('General'),
+        ),
+        ButtonSegment(
+          value: true,
+          icon: Icon(Icons.deck_outlined),
+          label: Text('Terraza'),
+        ),
+      ],
+      selected: {_terrace},
+      showSelectedIcon: false,
+      onSelectionChanged: (selection) =>
+          setState(() => _terrace = selection.first),
+    );
+    final summary = Text(
+      '${products.length} productos · '
+      '${_terrace ? 'stock de terraza' : 'stock general'}'
+      '${widget.readOnly ? '' : ' · usa ⋮ para editar, ajustar stock o eliminar'}',
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+
+    if (!context.isWideLayout) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Align(alignment: Alignment.centerLeft, child: selector),
+            const SizedBox(height: AppSpacing.sm),
+            summary,
+          ],
+        ),
+      );
+    }
+
+    // En escritorio amplio el selector y el resumen comparten una sola fila.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Row(
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(
-                  value: false,
-                  icon: Icon(Icons.storefront_outlined),
-                  label: Text('General'),
-                ),
-                ButtonSegment(
-                  value: true,
-                  icon: Icon(Icons.deck_outlined),
-                  label: Text('Terraza'),
-                ),
-              ],
-              selected: {_terrace},
-              showSelectedIcon: false,
-              onSelectionChanged: (selection) =>
-                  setState(() => _terrace = selection.first),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            '${products.length} productos · '
-            '${_terrace ? 'stock de terraza' : 'stock general'}'
-            '${widget.readOnly ? '' : ' · usa ⋮ para editar, ajustar stock o eliminar'}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+          selector,
+          const SizedBox(width: AppSpacing.lg),
+          Expanded(child: summary),
         ],
       ),
     );

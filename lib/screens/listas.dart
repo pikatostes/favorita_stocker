@@ -336,6 +336,10 @@ class _ListasScreenState extends State<ListasScreen> {
     for (final list in day.lists) {
       grouped.putIfAbsent(list.floor, () => []).add(list);
     }
+    final sections = [
+      for (final floor in Floor.values)
+        if (grouped[floor] != null) _floorSection(floor, grouped[floor]!),
+    ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -354,12 +358,44 @@ class _ListasScreenState extends State<ListasScreen> {
             message: 'Pulsa «Nueva lista» para preparar la primera de la '
                 'noche. Después podrás añadir más para reposiciones puntuales.',
           )
+        else if (context.isWideLayout && sections.length > 1)
+          _wideSections(sections)
         else
-          for (final floor in Floor.values)
-            if (grouped[floor] != null) ...[
-              _floorSection(floor, grouped[floor]!),
-              const SizedBox(height: AppSpacing.md),
+          for (var i = 0; i < sections.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpacing.md),
+            sections[i],
+          ],
+      ],
+    );
+  }
+
+  /// Reparte las plantas en dos columnas independientes en escritorio amplio.
+  Widget _wideSections(List<Widget> sections) {
+    final columns = [
+      [
+        for (var i = 0; i < sections.length; i++)
+          if (i.isEven) sections[i]
+      ],
+      [
+        for (var i = 0; i < sections.length; i++)
+          if (i.isOdd) sections[i]
+      ],
+    ];
+    Widget column(List<Widget> items) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpacing.md),
+              items[i],
             ],
+          ],
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: column(columns[0])),
+        const SizedBox(width: AppSpacing.lg),
+        Expanded(child: column(columns[1])),
       ],
     );
   }
@@ -375,8 +411,8 @@ class _ListasScreenState extends State<ListasScreen> {
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: AppBreakpoints.contentMaxWidth,
+          constraints: BoxConstraints(
+            maxWidth: context.operationalMaxWidth,
           ),
           child: FutureBuilder<_DayLists>(
             future: _future,

@@ -209,69 +209,83 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
         ),
       );
 
-  Widget _filters() => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _filterField<Floor>(
-                label: 'Planta',
-                value: _floor,
-                width: 190,
-                items: [
-                  const DropdownMenuItem<Floor?>(
-                    value: null,
-                    child: Text('Todas las plantas'),
-                  ),
-                  for (final floor in Floor.values)
-                    DropdownMenuItem<Floor?>(
-                      value: floor,
-                      child: Text(floor.label),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _floor = value),
-              ),
-              _filterField<IncidentCategory>(
-                label: 'Categoría',
-                value: _category,
-                width: 210,
-                items: [
-                  const DropdownMenuItem<IncidentCategory?>(
-                    value: null,
-                    child: Text('Todas las categorías'),
-                  ),
-                  for (final category in IncidentCategory.values)
-                    DropdownMenuItem<IncidentCategory?>(
-                      value: category,
-                      child: Text(category.label),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _category = value),
-              ),
-              _filterField<IncidentStatus>(
-                label: 'Estado',
-                value: _status,
-                width: 190,
-                items: [
-                  const DropdownMenuItem<IncidentStatus?>(
-                    value: null,
-                    child: Text('Todos los estados'),
-                  ),
-                  for (final status in IncidentStatus.values)
-                    DropdownMenuItem<IncidentStatus?>(
-                      value: status,
-                      child: Text(status.label),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _status = value),
-              ),
-            ],
+  Widget _filters({bool sidebar = false}) {
+    final fields = <Widget>[
+      _filterField<Floor>(
+        label: 'Planta',
+        value: _floor,
+        width: sidebar ? double.infinity : 190,
+        items: [
+          const DropdownMenuItem<Floor?>(
+            value: null,
+            child: Text('Todas las plantas'),
           ),
-        ),
-      );
+          for (final floor in Floor.values)
+            DropdownMenuItem<Floor?>(
+              value: floor,
+              child: Text(floor.label),
+            ),
+        ],
+        onChanged: (value) => setState(() => _floor = value),
+      ),
+      _filterField<IncidentCategory>(
+        label: 'Categoría',
+        value: _category,
+        width: sidebar ? double.infinity : 210,
+        items: [
+          const DropdownMenuItem<IncidentCategory?>(
+            value: null,
+            child: Text('Todas las categorías'),
+          ),
+          for (final category in IncidentCategory.values)
+            DropdownMenuItem<IncidentCategory?>(
+              value: category,
+              child: Text(category.label),
+            ),
+        ],
+        onChanged: (value) => setState(() => _category = value),
+      ),
+      _filterField<IncidentStatus>(
+        label: 'Estado',
+        value: _status,
+        width: sidebar ? double.infinity : 190,
+        items: [
+          const DropdownMenuItem<IncidentStatus?>(
+            value: null,
+            child: Text('Todos los estados'),
+          ),
+          for (final status in IncidentStatus.values)
+            DropdownMenuItem<IncidentStatus?>(
+              value: status,
+              child: Text(status.label),
+            ),
+        ],
+        onChanged: (value) => setState(() => _status = value),
+      ),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: sidebar
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < fields.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpacing.md),
+                    fields[i],
+                  ],
+                ],
+              )
+            : Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.md,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: fields,
+              ),
+      ),
+    );
+  }
 
   Widget _summary(List<Incident> incidents) {
     final open = incidents
@@ -310,82 +324,227 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
     );
   }
 
+  Widget _pageHeader() => AppPageHeader(
+        eyebrow: 'Operación',
+        title: 'Incidencias',
+        subtitle: 'Avisos y averías del local, con su planta y responsable.',
+        compact: widget.embedded,
+        actions: [
+          FilledButton.icon(
+            onPressed: () => _openForm(),
+            icon: const Icon(Icons.add_alert_outlined, size: 18),
+            label: const Text('Nueva incidencia'),
+          ),
+        ],
+      );
+
+  Widget _summaryCard(List<Incident> incidents) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Resumen',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              _summary(incidents),
+            ],
+          ),
+        ),
+      );
+
+  Widget _incidentCard(Incident incident) => KeyedSubtree(
+        key: incident.id == null
+            ? null
+            : _incidentKeys.putIfAbsent(
+                incident.id!,
+                () => GlobalKey(),
+              ),
+        child: _IncidentCard(
+          incident: incident,
+          isAdmin: _isAdmin,
+          canEdit: _isAdmin || incident.canEdit(_currentUserId),
+          highlighted: incident.id == _focusIncidentId,
+          onEdit: () => _openForm(incident),
+          onDelete: () => _delete(incident),
+          onStatus: (status) => _changeStatus(incident, status),
+        ),
+      );
+
+  /// Reparte las tarjetas en columnas independientes para evitar huecos entre
+  /// filas cuando las tarjetas tienen alturas distintas.
+  Widget _wideCardColumns(List<Widget> cards, {int columns = 2}) {
+    final buckets = List.generate(columns, (_) => <Widget>[]);
+    for (var i = 0; i < cards.length; i++) {
+      buckets[i % columns].add(cards[i]);
+    }
+    Widget column(List<Widget> children) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpacing.md),
+              children[i],
+            ],
+          ],
+        );
+    if (columns <= 1) return column(buckets.first);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < buckets.length; i++) ...[
+          if (i > 0) const SizedBox(width: AppSpacing.md),
+          Expanded(child: column(buckets[i])),
+        ],
+      ],
+    );
+  }
+
   Widget _content(List<Incident> incidents) {
     _scheduleScrollToFocus();
+    if (context.isWideLayout) return _wideContent(incidents);
+    return _narrowContent(incidents);
+  }
+
+  Widget _wideContent(List<Incident> incidents) {
     return RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          controller: _scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            widget.embedded ? AppSpacing.md : AppSpacing.lg,
-            AppSpacing.md,
-            widget.embedded ? AppSpacing.md : AppSpacing.lg,
-            // Hueco para que el FAB no tape las acciones de la última tarjeta.
-            AppSpacing.xxxl * 2,
+      onRefresh: _refresh,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppBreakpoints.wideContentMaxWidth,
           ),
-          children: [
-            AppContentFrame(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppPageHeader(
-                    eyebrow: 'Operación',
-                    title: 'Incidencias',
-                    subtitle:
-                        'Avisos y averías del local, con su planta y responsable.',
-                    compact: widget.embedded,
-                    actions: [
-                      FilledButton.icon(
-                        onPressed: () => _openForm(),
-                        icon: const Icon(Icons.add_alert_outlined, size: 18),
-                        label: const Text('Nueva incidencia'),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xl,
+              AppSpacing.md,
+              AppSpacing.xl,
+              AppSpacing.xl,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _pageHeader(),
+                const SizedBox(height: AppSpacing.lg),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: 280,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _filters(sidebar: true),
+                              if (incidents.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                _summaryCard(incidents),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.lg),
+                      Expanded(
+                        child: ListView(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(
+                            bottom: AppSpacing.xxxl * 2,
+                          ),
+                          children: [
+                            if (incidents.isEmpty)
+                              const AppEmptyState(
+                                icon: Icons.task_alt,
+                                title: 'Sin incidencias',
+                                message:
+                                    'No hay incidencias que coincidan con los '
+                                    'filtros. Pulsa «Nueva incidencia» para '
+                                    'registrar una.',
+                              )
+                            else
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final columns = AppBreakpoints.gridColumns(
+                                    constraints.maxWidth,
+                                    min: 1,
+                                    max: 2,
+                                    minTileWidth: 400,
+                                  );
+                                  final cards = [
+                                    for (final incident in incidents)
+                                      _incidentCard(incident),
+                                  ];
+                                  return _wideCardColumns(
+                                    cards,
+                                    columns: columns,
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.lg),
-                  _filters(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _narrowContent(List<Incident> incidents) {
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          widget.embedded ? AppSpacing.md : AppSpacing.lg,
+          AppSpacing.md,
+          widget.embedded ? AppSpacing.md : AppSpacing.lg,
+          // Hueco para que el FAB no tape las acciones de la última tarjeta.
+          AppSpacing.xxxl * 2,
+        ),
+        children: [
+          AppContentFrame(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _pageHeader(),
+                const SizedBox(height: AppSpacing.lg),
+                _filters(),
+                const SizedBox(height: AppSpacing.md),
+                if (incidents.isNotEmpty) ...[
+                  _summary(incidents),
                   const SizedBox(height: AppSpacing.md),
-                  if (incidents.isNotEmpty) ...[
-                    _summary(incidents),
+                ],
+                if (incidents.isEmpty)
+                  const AppEmptyState(
+                    icon: Icons.task_alt,
+                    title: 'Sin incidencias',
+                    message:
+                        'No hay incidencias que coincidan con los filtros. '
+                        'Pulsa «Nueva incidencia» para registrar una.',
+                  )
+                else
+                  for (final incident in incidents) ...[
+                    _incidentCard(incident),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  if (incidents.isEmpty)
-                    const AppEmptyState(
-                      icon: Icons.task_alt,
-                      title: 'Sin incidencias',
-                      message:
-                          'No hay incidencias que coincidan con los filtros. '
-                          'Pulsa «Nueva incidencia» para registrar una.',
-                    )
-                  else
-                    for (final incident in incidents) ...[
-                      KeyedSubtree(
-                        key: incident.id == null
-                            ? null
-                            : _incidentKeys.putIfAbsent(
-                                incident.id!,
-                                () => GlobalKey(),
-                              ),
-                        child: _IncidentCard(
-                          incident: incident,
-                          isAdmin: _isAdmin,
-                          canEdit: _isAdmin || incident.canEdit(_currentUserId),
-                          highlighted: incident.id == _focusIncidentId,
-                          onEdit: () => _openForm(incident),
-                          onDelete: () => _delete(incident),
-                          onStatus: (status) =>
-                              _changeStatus(incident, status),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                ],
-              ),
+              ],
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+    );
   }
 
   @override
