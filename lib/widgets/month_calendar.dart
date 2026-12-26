@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../app_design.dart';
 import '../formats.dart';
 
 /// Apariencia de un día dentro de [MonthCalendar].
@@ -47,8 +48,12 @@ class MonthCalendar extends StatelessWidget {
   /// los días de la semana. Sirve para acciones que dependen del mes mostrado.
   final Widget? headerActions;
 
-  /// Altura de cada celda. Debe dejar sitio al número (38 px) y al [footerFor].
+  /// Altura de cada celda. Debe dejar sitio al número y al [footerFor].
   final double cellHeight;
+
+  /// Diámetro del círculo del número de día. En escritorio amplio se agranda
+  /// ligeramente para acompañar celdas más altas.
+  final double dayDiameter;
   final String locale;
 
   const MonthCalendar({
@@ -62,6 +67,7 @@ class MonthCalendar extends StatelessWidget {
     this.headerTrailing,
     this.headerActions,
     this.cellHeight = 44,
+    this.dayDiameter = 38,
     this.locale = 'es',
   });
 
@@ -161,8 +167,8 @@ class MonthCalendar extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 38,
-              height: 38,
+              width: dayDiameter,
+              height: dayDiameter,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
@@ -188,3 +194,27 @@ class MonthCalendar extends StatelessWidget {
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Superficie que envuelve el calendario y su leyenda en escritorio amplio.
+///
+/// Mantiene el contenido centrado con un ancho legible y añade aire alrededor
+/// sin modificar la disposición de móvil y tablet.
+class CalendarPanel extends StatelessWidget {
+  final Widget child;
+
+  const CalendarPanel({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: child,
+            ),
+          ),
+        ),
+      );
+}

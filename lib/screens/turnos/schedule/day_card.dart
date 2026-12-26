@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app_design.dart';
 import '../../../formats.dart';
 import '../../../shifts.dart';
 import '../../../widgets/shift_ui.dart';
@@ -108,8 +109,10 @@ class DayCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final wideStyle = context.isWideLayout;
     final total =
         shifts.fold<int>(0, (sum, shift) => sum + shift.workedMinutes);
+    final summaryText = '${shifts.length} pers. · ${formatHours(total)}';
     final drafts =
         shifts.where((shift) => shift.status == ShiftStatus.draft).length;
     final dayStart = DayShiftStart.fromShifts(shifts);
@@ -126,7 +129,7 @@ class DayCard extends StatelessWidget {
           builder: (context) {
             final tabs = DefaultTabController.of(context);
             return Padding(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.all(wideStyle ? 20 : 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -135,17 +138,38 @@ class DayCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           formatLongDateIso(date),
-                          style: theme.textTheme.titleMedium,
+                          style: wideStyle
+                              ? theme.textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700)
+                              : theme.textTheme.titleMedium,
                         ),
                       ),
-                      Text(
-                        '${shifts.length} pers. · ${formatHours(total)}',
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      if (wideStyle)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            summaryText,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          summaryText,
+                          style: theme.textTheme.bodySmall,
+                        ),
                     ],
                   ),
                   if (dayStart != null) ...[
-                    const SizedBox(height: 8),
+                    SizedBox(height: wideStyle ? 12 : 8),
                     DayStartLine(start: dayStart),
                   ],
                   if (onGenerateDay != null || onPublishDay != null) ...[
@@ -166,7 +190,7 @@ class DayCard extends StatelessWidget {
                       ],
                     ),
                   ],
-                  const Divider(height: 16),
+                  Divider(height: wideStyle ? 24 : 16),
                   TabBar(
                     controller: tabs,
                     tabs: [

@@ -87,20 +87,21 @@ class ScheduleView extends StatelessWidget {
 
   Widget? _dayFooter(BuildContext context, DateTime day) {
     final cs = Theme.of(context).colorScheme;
+    final wideStyle = context.isWideLayout;
     final key = Schedule.fmt(day);
     final shifts = data.shiftsFor(key);
     if (shifts.isNotEmpty) {
       final hasDraft = shifts.any((s) => s.status == ShiftStatus.draft);
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: EdgeInsets.symmetric(horizontal: wideStyle ? 5 : 4),
         decoration: BoxDecoration(
           color: hasDraft ? cs.secondaryContainer : cs.primaryContainer,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(wideStyle ? 7 : 6),
         ),
         child: Text(
           '${shifts.length}',
           style: TextStyle(
-            fontSize: 8,
+            fontSize: wideStyle ? 10 : 8,
             height: 1.2,
             color: hasDraft ? cs.onSecondaryContainer : cs.onPrimaryContainer,
             fontWeight: FontWeight.bold,
@@ -109,16 +110,17 @@ class ScheduleView extends StatelessWidget {
       );
     }
     if (data.special.containsKey(key)) {
-      return Icon(Icons.circle, size: 6, color: cs.tertiary);
+      return Icon(Icons.circle, size: wideStyle ? 7 : 6, color: cs.tertiary);
     }
     return null;
   }
 
   Widget _legend(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final wideStyle = context.isWideLayout;
     Widget dot({Color? color, Color? border}) => Container(
-          width: 12,
-          height: 12,
+          width: wideStyle ? 14 : 12,
+          height: wideStyle ? 14 : 12,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: color,
@@ -131,13 +133,19 @@ class ScheduleView extends StatelessWidget {
           children: [
             mark,
             const SizedBox(width: 4),
-            Text(text, style: const TextStyle(fontSize: 11)),
+            Text(
+              text,
+              style: TextStyle(
+                fontSize: wideStyle ? 12 : 11,
+                fontWeight: wideStyle ? FontWeight.w500 : null,
+              ),
+            ),
           ],
         );
 
     return Wrap(
-      spacing: 12,
-      runSpacing: 6,
+      spacing: wideStyle ? 16 : 12,
+      runSpacing: wideStyle ? 8 : 6,
       children: [
         item(
           dot(color: cs.secondaryContainer, border: cs.secondary),
@@ -147,7 +155,7 @@ class ScheduleView extends StatelessWidget {
         item(dot(border: cs.primary), 'Abre sin turnos'),
         item(dot(color: cs.errorContainer), 'Cerrado (excepción)'),
         item(
-          Icon(Icons.circle, size: 6, color: cs.tertiary),
+          Icon(Icons.circle, size: wideStyle ? 7 : 6, color: cs.tertiary),
           'Excepción',
         ),
       ],
@@ -223,7 +231,8 @@ class ScheduleView extends StatelessWidget {
             onMonthChanged: onMonthChanged,
             styleFor: (day) => _dayStyle(context, day),
             footerFor: (day) => _dayFooter(context, day),
-            cellHeight: 50,
+            cellHeight: context.isWideLayout ? 62 : 50,
+            dayDiameter: context.isWideLayout ? 42 : 38,
             headerActions: Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
@@ -303,10 +312,10 @@ class ScheduleView extends StatelessWidget {
             }
 
             return Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.md,
-                AppSpacing.lg,
+              padding: EdgeInsets.fromLTRB(
+                wideLayout ? AppSpacing.xl : AppSpacing.lg,
+                wideLayout ? AppSpacing.lg : AppSpacing.md,
+                wideLayout ? AppSpacing.xl : AppSpacing.lg,
                 AppSpacing.xxl,
               ),
               child: Row(
@@ -314,9 +323,15 @@ class ScheduleView extends StatelessWidget {
                 children: [
                   Expanded(
                     flex: wideLayout ? 1 : 3,
-                    child: SingleChildScrollView(child: calendar),
+                    child: SingleChildScrollView(
+                      child: wideLayout
+                          ? CalendarPanel(child: calendar)
+                          : calendar,
+                    ),
                   ),
-                  const SizedBox(width: AppSpacing.lg),
+                  SizedBox(
+                    width: wideLayout ? AppSpacing.xl : AppSpacing.lg,
+                  ),
                   if (wideLayout)
                     SizedBox(
                       width: 520,

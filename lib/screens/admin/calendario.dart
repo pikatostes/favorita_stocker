@@ -167,19 +167,26 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     if (!d.special.containsKey(Schedule.fmt(day))) return null;
     return Icon(
       Icons.circle,
-      size: 6,
+      size: context.isWideLayout ? 7 : 6,
       color: Theme.of(context).colorScheme.tertiary,
     );
   }
 
   Widget _legend() {
     final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final wideStyle = context.isWideLayout;
     Widget item(Widget mark, String text) => Padding(
-          padding: const EdgeInsets.only(right: 12),
+          padding: EdgeInsets.only(right: wideStyle ? 16 : 12),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             mark,
             const SizedBox(width: 4),
-            Text(text, style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              text,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: wideStyle ? FontWeight.w500 : null,
+              ),
+            ),
           ]),
         );
     Widget dot(Color? fill, {Color? border}) => Container(
@@ -190,7 +197,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
             color: fill,
             border:
                 border == null ? null : Border.all(color: border, width: 1.5)));
-    return Wrap(runSpacing: 4, children: [
+    return Wrap(runSpacing: wideStyle ? 6 : 4, children: [
       item(dot(cs.primary), 'Con lista'),
       item(dot(null, border: cs.primary), 'Abre'),
       item(dot(cs.errorContainer), 'Cerrado (excepción)'),
@@ -223,6 +230,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
 
   Widget _details(_CalData d) {
     final theme = Theme.of(context);
+    final wideStyle = context.isWideLayout;
     final key = Schedule.fmt(_selected);
     final byFloor = d.nights[key];
     final qty = byFloor?[_floor];
@@ -251,15 +259,18 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     return Card(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(wideStyle ? 20 : 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
               capitalize(
                   DateFormat('EEEE d MMMM yyyy', 'es').format(_selected)),
-              style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
+              style: wideStyle
+                  ? theme.textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700)
+                  : theme.textTheme.titleMedium),
+          SizedBox(height: wideStyle ? 12 : 8),
           _floorSelector(),
-          const SizedBox(height: 8),
+          SizedBox(height: wideStyle ? 12 : 8),
           Wrap(spacing: 8, children: [
             Chip(
                 avatar: Icon(
@@ -289,18 +300,48 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
           else if (byCat.isEmpty)
             const Text('Noche trabajada sin consumo registrado.')
           else ...[
-            Text('$total botellines gastados',
-                style: theme.textTheme.titleSmall),
+            if (wideStyle)
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
+                child: Row(children: [
+                  Icon(
+                    Icons.local_bar_outlined,
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      '$total botellines gastados',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ]),
+              )
+            else
+              Text('$total botellines gastados',
+                  style: theme.textTheme.titleSmall),
             for (final e in byCat.entries) ...[
               Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                padding: EdgeInsets.only(
+                  top: wideStyle ? 16 : 12,
+                  bottom: wideStyle ? 6 : 4,
+                ),
                 child: Text(e.key,
                     style: theme.textTheme.labelLarge
                         ?.copyWith(color: theme.colorScheme.primary)),
               ),
               for (final it in e.value)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  padding: EdgeInsets.symmetric(vertical: wideStyle ? 4 : 2),
                   child: Row(children: [
                     Expanded(child: Text(it.key.name)),
                     Text('${it.value}',
@@ -322,7 +363,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                           floor: _floor))),
             ),
           ],
-          const Divider(height: 24),
+          Divider(height: wideStyle ? 32 : 24),
           Wrap(spacing: 8, children: [
             OutlinedButton.icon(
               icon: const Icon(Icons.edit_calendar),
@@ -373,6 +414,8 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                 onMonthChanged: (month) => setState(() => _month = month),
                 styleFor: (day) => _dayStyle(d, day),
                 footerFor: (day) => _dayFooter(d, day),
+                cellHeight: context.isWideLayout ? 62 : 44,
+                dayDiameter: context.isWideLayout ? 42 : 38,
                 headerTrailing: widget.embedded
                     ? IconButton(
                         tooltip: 'Hoy',
@@ -428,10 +471,10 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                   }
 
                   return Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                      AppSpacing.lg,
+                    padding: EdgeInsets.fromLTRB(
+                      wideLayout ? AppSpacing.xl : AppSpacing.lg,
+                      wideLayout ? AppSpacing.lg : AppSpacing.md,
+                      wideLayout ? AppSpacing.xl : AppSpacing.lg,
                       AppSpacing.xl,
                     ),
                     child: Row(
@@ -439,9 +482,15 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                       children: [
                         Expanded(
                           flex: wideLayout ? 1 : 3,
-                          child: SingleChildScrollView(child: calendar),
+                          child: SingleChildScrollView(
+                            child: wideLayout
+                                ? CalendarPanel(child: calendar)
+                                : calendar,
+                          ),
                         ),
-                        const SizedBox(width: AppSpacing.lg),
+                        SizedBox(
+                          width: wideLayout ? AppSpacing.xl : AppSpacing.lg,
+                        ),
                         if (wideLayout)
                           SizedBox(
                             width: 520,
@@ -516,24 +565,42 @@ class _ForecastCardState extends State<_ForecastCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final wideStyle = context.isWideLayout;
     return Card(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(wideStyle ? 20 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Icon(
-                Icons.insights,
-                size: 20,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(width: 6),
+              if (wideStyle)
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                  ),
+                  child: Icon(
+                    Icons.insights,
+                    size: 18,
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
+                )
+              else
+                Icon(
+                  Icons.insights,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+              SizedBox(width: wideStyle ? AppSpacing.sm : 6),
               Expanded(
                 child: Text(
                   'Previsión para este día · ${widget.floor.label}',
-                  style: theme.textTheme.titleMedium,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: wideStyle ? FontWeight.w700 : null,
+                  ),
                 ),
               ),
             ]),
@@ -601,7 +668,8 @@ class _ForecastCardState extends State<_ForecastCard> {
                     const SizedBox(height: 8),
                     for (final f in r.items)
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        padding:
+                            EdgeInsets.symmetric(vertical: wideStyle ? 4 : 2),
                         child: Row(children: [
                           Expanded(child: Text(f.product.name)),
                           Text(
@@ -616,23 +684,28 @@ class _ForecastCardState extends State<_ForecastCard> {
                         ]),
                       ),
                     const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.inventory_2_outlined),
-                      label: const Text('Montar cajas según previsión'),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => PlanScreen(
-                            qty: {
-                              for (final f in r.items) f.product.id!: f.units,
-                            },
-                            title: 'Previsión '
-                                '${DateFormat('d MMM', 'es').format(widget.day)}'
-                                ' · ${widget.floor.label}',
+                    Builder(builder: (_) {
+                      final button = OutlinedButton.icon(
+                        icon: const Icon(Icons.inventory_2_outlined),
+                        label: const Text('Montar cajas según previsión'),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PlanScreen(
+                              qty: {
+                                for (final f in r.items) f.product.id!: f.units,
+                              },
+                              title: 'Previsión '
+                                  '${DateFormat('d MMM', 'es').format(widget.day)}'
+                                  ' · ${widget.floor.label}',
+                            ),
                           ),
                         ),
-                      ),
-                    ),
+                      );
+                      return wideStyle
+                          ? SizedBox(width: double.infinity, child: button)
+                          : button;
+                    }),
                   ],
                 );
               },
