@@ -1,11 +1,12 @@
 {
-    "name": "favorita_stocker",
-    "short_name": "favorita_stocker",
-    "start_url": ".",
+    "id": "/",
+    "name": "La Favorita - Stock Bar",
+    "short_name": "La Favorita",
+    "start_url": "login",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Turnos, tareas, incidencias, stock y montaje de cajas para bares, en una sola app.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

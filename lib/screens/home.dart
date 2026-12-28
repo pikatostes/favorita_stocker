@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_routes.dart';
 import '../auth_controller.dart';
 import '../notifications.dart';
 import '../notifications/notice_navigation.dart';
@@ -85,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openLaunchTarget() {
     if (_launchHandled || !mounted) return;
     _launchHandled = true;
-    final raw = currentBrowserUrl;
+    final raw = takeLaunchUrl();
     if (raw.isEmpty) return;
     final uri = Uri.tryParse(raw);
     if (uri == null || !uri.queryParameters.containsKey('aviso')) return;

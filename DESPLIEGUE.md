@@ -14,6 +14,7 @@ variables del sistema.
 | `SUPABASE_URL` | `https://<ref>.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_...` |
 | `VAPID_PUBLIC_KEY` | opcional: clave pública VAPID para Web Push |
+| `CONTACT_EMAIL` | opcional: correo del botón «Pedir una demo» de la portada; sin él, el botón no aparece |
 
 Solo la clave **publicable**. La clave secreta (`service_role` / `sb_secret_...`)
 no se usa nunca en el cliente. Sin `VAPID_PUBLIC_KEY` la app sigue funcionando,
@@ -28,9 +29,13 @@ La clave VAPID privada se configura en Supabase, no en Vercel; consulta
 ```json
 {
   "buildCommand": "bash scripts/vercel_build.sh",
-  "outputDirectory": "build/web"
+  "outputDirectory": "build/web",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
 ```
+
+El `rewrite` hace falta porque la app usa URL sin `#`: `/` (portada pública),
+`/login`, `/registro` y `/app`. Sin él, recargar `/login` daría un 404.
 
 `scripts/vercel_build.sh` comprueba que las variables existen y compila con
 `--dart-define`. Usa `flutter` del `PATH` o, si el paso de instalación clona el

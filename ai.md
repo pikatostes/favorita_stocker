@@ -60,7 +60,8 @@ dashboard o con `supabase db push`. La app no crea tablas al arrancar.
 
 ```
 lib/
-  main.dart              Arranque: Supabase.initialize, locale es y MaterialApp (temas claro/oscuro).
+  main.dart              Arranque: Supabase.initialize, locale es y MaterialApp (temas claro/oscuro) con rutas.
+  app_routes.dart        Rutas con nombre (`/`, `/login`, `/registro`, `/app`), redirecciones por sesión y URL de arranque.
   theme.dart             Paleta de marca (AppColors), propuestas de tema (AppPalettes) y selector.
   models.dart            Dominio: formatMeasure, kGroupImages, CrateType, Product, SpecialDay, Forecast(Result).
   schedule.dart          Calendario/horario del bar (apertura, día de servicio, retención).
@@ -83,6 +84,7 @@ lib/
     schedule_data.dart   ScheduleData: turnos del mes agrupados por fecha (byDate).
     schedule_repository.dart Carga en paralelo de turnos, usuarios y excepciones.
   screens/
+    landing/             Portada pública (`/`, solo web): landing.dart, landing_sections.dart, landing_demo.dart y crate_art.dart.
     home.dart            Navegación adaptativa (barra inferior o menú lateral) + IndexedStack; exporta home_tabs.dart.
     home/
       home_tabs.dart     HomeTab, visibleHomeTabs y modo de navegación por ancho.

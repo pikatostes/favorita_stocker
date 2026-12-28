@@ -1,12 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'app_routes.dart';
 import 'auth_controller.dart';
 import 'screens/auth.dart';
 import 'screens/forced_password.dart';
 import 'screens/home.dart';
+import 'screens/landing/landing.dart';
 import 'theme.dart';
 
 /// URL y clave pública del proyecto Supabase.
@@ -21,6 +25,9 @@ const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
 Future<void> main() async {
+  // URL limpias (`/login`) en lugar de `/#/login`. No hace nada fuera de web.
+  usePathUrlStrategy();
+  captureLaunchUrl();
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es');
 
@@ -183,30 +190,91 @@ class _Command extends StatelessWidget {
   }
 }
 
-class StockBarApp extends StatelessWidget {
+class StockBarApp extends StatefulWidget {
   const StockBarApp({super.key});
+
+  @override
+  State<StockBarApp> createState() => _StockBarAppState();
+}
+
+class _StockBarAppState extends State<StockBarApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+  late bool _signedIn = AuthController.i.isSignedIn;
+
+  @override
+  void initState() {
+    super.initState();
+    AuthController.i.addListener(_onAuthChanged);
+  }
+
+  @override
+  void dispose() {
+    AuthController.i.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
+  /// Al entrar o salir de la cuenta se vacía la pila, para que «atrás» no
+  /// vuelva al login con sesión ni a la app sin ella.
+  void _onAuthChanged() {
+    final signedIn = AuthController.i.isSignedIn;
+    if (signedIn == _signedIn) return;
+    _signedIn = signedIn;
+    _navigator.currentState?.pushNamedAndRemoveUntil(
+      signedIn ? AppRoutes.app : AppRoutes.login,
+      (_) => false,
+    );
+  }
+
+  Route<void> _route(String name) => MaterialPageRoute(
+        settings: RouteSettings(name: name),
+        builder: (_) => switch (name) {
+          AppRoutes.home => const LandingScreen(),
+          AppRoutes.register => const AuthScreen(registering: true),
+          AppRoutes.app => const _SignedInApp(),
+          _ => const AuthScreen(),
+        },
+      );
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<AppPalette>(
         valueListenable: selectedPalette,
-        builder: (_, palette, __) => AnimatedBuilder(
-          animation: AuthController.i,
-          builder: (_, __) {
-            final auth = AuthController.i;
-            return MaterialApp(
-              title: 'La Favorita - Stock Bar',
-              locale: const Locale('es'),
-              supportedLocales: const [Locale('es')],
-              localizationsDelegates: GlobalMaterialLocalizations.delegates,
-              theme: palette.light,
-              darkTheme: palette.dark,
-              home: !auth.isSignedIn
-                  ? const AuthScreen()
-                  : auth.mustChangePassword
-                      ? const ForcedPasswordScreen()
-                      : const HomeScreen(),
-            );
-          },
+        builder: (_, palette, __) => MaterialApp(
+          navigatorKey: _navigator,
+          title: 'La Favorita - Stock Bar',
+          locale: const Locale('es'),
+          supportedLocales: const [Locale('es')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: palette.light,
+          darkTheme: palette.dark,
+          onGenerateInitialRoutes: (name) => [
+            for (final route in initialRoutes(
+              name,
+              signedIn: _signedIn,
+              isWeb: kIsWeb,
+            ))
+              _route(route),
+          ],
+          onGenerateRoute: (settings) => _route(
+            resolveRoute(settings.name, signedIn: _signedIn, isWeb: kIsWeb),
+          ),
         ),
+      );
+}
+
+/// Contenido de `/app`: la app o el cambio de contraseña obligatorio.
+class _SignedInApp extends StatelessWidget {
+  const _SignedInApp();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: AuthController.i,
+        builder: (_, __) {
+          final auth = AuthController.i;
+          // Solo se ve durante la transición al cerrar sesión.
+          if (!auth.isSignedIn) return const Scaffold();
+          return auth.mustChangePassword
+              ? const ForcedPasswordScreen()
+              : const HomeScreen();
+        },
       );
 }

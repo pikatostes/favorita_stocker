@@ -1,11 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../app_routes.dart';
 import '../auth_controller.dart';
 import '../widgets/app_logo.dart';
 
 /// Pantalla previa a la aplicación: inicio de sesión o creación de cuenta.
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  /// `true` para abrir directamente el formulario de registro.
+  final bool registering;
+
+  const AuthScreen({super.key, this.registering = false});
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -19,7 +25,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
 
-  bool _registering = false;
+  late bool _registering = widget.registering;
   bool _obscure = true;
   bool _busy = false;
   String? _error;
@@ -40,6 +46,13 @@ class _AuthScreenState extends State<AuthScreen> {
       _error = null;
       _confirm.clear();
     });
+    // La URL acompaña al formulario visible sin perder lo ya escrito.
+    if (kIsWeb) {
+      SystemNavigator.routeInformationUpdated(
+        uri: Uri.parse(_registering ? AppRoutes.register : AppRoutes.login),
+        replace: true,
+      );
+    }
   }
 
   Future<void> _submit() async {
@@ -62,6 +75,16 @@ class _AuthScreenState extends State<AuthScreen> {
       _busy = false;
       _error = error;
     });
+  }
+
+  /// Vuelve a la página pública (solo en el navegador).
+  void _backToHome() {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      navigator.pushReplacementNamed(AppRoutes.home);
+    }
   }
 
   String? _validateEmail(String? value) {
@@ -230,6 +253,12 @@ class _AuthScreenState extends State<AuthScreen> {
                                 : 'No tengo cuenta · Registrarme',
                           ),
                         ),
+                        if (kIsWeb)
+                          TextButton.icon(
+                            onPressed: _busy ? null : _backToHome,
+                            icon: const Icon(Icons.arrow_back, size: 18),
+                            label: const Text('Volver a la página principal'),
+                          ),
                       ],
                     ),
                   ),
