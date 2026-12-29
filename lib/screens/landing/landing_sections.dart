@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import '../../models.dart';
 import '../../prediction.dart';
 import '../../theme.dart';
+import '../../widgets/cartoon_border.dart';
 
-/// Titular de la portada. Bowlby One no tiene más pesos que el normal.
+/// Titular de la portada. Lilita One no tiene más pesos que el normal.
 TextStyle landingDisplay(double size, Color color) => TextStyle(
-      fontFamily: 'BowlbyOne',
+      fontFamily: AppFonts.display,
       fontSize: size,
       height: 1.08,
-      letterSpacing: -size * 0.015,
       color: color,
     );
 
@@ -143,12 +143,14 @@ class ShiftSample extends StatelessWidget {
   static const _floors = [
     (
       name: 'Planta baja',
-      color: AppColors.azulElectrico,
+      color: AppColors.dinerRed,
+      ink: Colors.white,
       shifts: [(name: 'Lucía', start: 0, end: 12)],
     ),
     (
       name: 'Karaoke',
-      color: AppColors.verdePetroleo,
+      color: AppColors.midnightBlue,
+      ink: Colors.white,
       shifts: [
         (name: 'Marcos', start: 0, end: 5),
         (name: 'Irene', start: 5, end: 12),
@@ -156,7 +158,8 @@ class ShiftSample extends StatelessWidget {
     ),
     (
       name: 'Terraza',
-      color: AppColors.maderaTostada,
+      color: AppColors.dinerTurquoise,
+      ink: AppColors.vintageBlack,
       shifts: [
         (name: 'Pablo', start: 5, end: 12),
         (name: 'Nerea', start: 5, end: 12),
@@ -185,7 +188,7 @@ class ShiftSample extends StatelessWidget {
                     ),
                 ],
               ),
-              const Divider(height: 20, color: AppColors.beigeMadera),
+              const Divider(height: 20, color: AppColors.peachSoda),
               for (final floor in _floors) ...[
                 Padding(
                   padding: const EdgeInsets.only(top: 12, bottom: 8),
@@ -194,7 +197,7 @@ class ShiftSample extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.marronCarbon,
+                      color: AppColors.vintageBlack,
                     ),
                   ),
                 ),
@@ -210,16 +213,20 @@ class ShiftSample extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     decoration: BoxDecoration(
                       color: floor.color,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.vintageBlack,
+                        width: 2,
+                      ),
                     ),
                     child: Text(
                       shift.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        color: floor.ink,
                       ),
                     ),
                   ),
@@ -229,7 +236,7 @@ class ShiftSample extends StatelessWidget {
         },
       );
 
-  static const _axis = TextStyle(fontSize: 14, color: AppColors.marronCarbon);
+  static const _axis = TextStyle(fontSize: 14, color: AppColors.vintageBlack);
 }
 
 /// Muestra de tareas (se pueden marcar) e incidencias en plena noche.
@@ -254,8 +261,11 @@ class _BoardSampleState extends State<BoardSample> {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: AppColors.cremaClara,
-        borderRadius: BorderRadius.circular(10),
+        color: AppColors.milkWhite,
+        shape: const CartoonBorder(
+          side: BorderSide(color: AppColors.vintageBlack, width: 3),
+          shadow: 6,
+        ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 20),
@@ -274,13 +284,13 @@ class _BoardSampleState extends State<BoardSample> {
                     task.key,
                     style: TextStyle(
                       fontSize: 17,
-                      color: AppColors.marronCarbon,
+                      color: AppColors.vintageBlack,
                       decoration:
                           task.value ? TextDecoration.lineThrough : null,
                     ),
                   ),
                 ),
-              const Divider(height: 32, color: AppColors.beigeMadera),
+              const Divider(height: 32, color: AppColors.peachSoda),
               const _BoardTitle('Incidencias'),
               for (final (title, floor, status) in _incidents)
                 Padding(
@@ -296,14 +306,14 @@ class _BoardSampleState extends State<BoardSample> {
                               title,
                               style: const TextStyle(
                                 fontSize: 17,
-                                color: AppColors.marronCarbon,
+                                color: AppColors.vintageBlack,
                               ),
                             ),
                             Text(
                               floor,
                               style: const TextStyle(
                                 fontSize: 15,
-                                color: Color(0xFF6B5A52),
+                                color: AppColors.midnightBlue,
                               ),
                             ),
                           ],
@@ -315,7 +325,7 @@ class _BoardSampleState extends State<BoardSample> {
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.maderaTostada,
+                          color: AppColors.dinerRed,
                         ),
                       ),
                     ],
@@ -335,7 +345,7 @@ class _BoardTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-        child: Text(text, style: landingDisplay(20, AppColors.azulElectrico)),
+        child: Text(text, style: landingDisplay(20, AppColors.dinerRed)),
       );
 }
 
@@ -384,10 +394,10 @@ class ForecastSample extends StatelessWidget {
                         child: Text(
                           '$value',
                           style: i == _nights.length
-                              ? landingDisplay(32, AppColors.ambarDorado)
+                              ? landingDisplay(32, AppColors.mustardYellow)
                               : const TextStyle(
                                   fontSize: 15,
-                                  color: AppColors.tintaClara,
+                                  color: AppColors.vanillaCream,
                                 ),
                         ),
                       ),
@@ -396,9 +406,8 @@ class ForecastSample extends StatelessWidget {
                         height: 240 * value / top,
                         decoration: BoxDecoration(
                           color: i == _nights.length
-                              ? AppColors.ambarDorado
-                              : AppColors.azulClaro
-                                  .withValues(alpha: 0.35 + 0.08 * i),
+                              ? AppColors.mustardYellow
+                              : AppColors.dinerTurquoise,
                           borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(4),
                           ),
@@ -417,7 +426,7 @@ class ForecastSample extends StatelessWidget {
               Flexible(
                 child: Text(
                   'Cervezas, últimos ocho viernes',
-                  style: TextStyle(fontSize: 15, color: AppColors.tintaClara),
+                  style: TextStyle(fontSize: 15, color: AppColors.vanillaCream),
                 ),
               ),
               SizedBox(width: 16),
@@ -426,7 +435,7 @@ class ForecastSample extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.ambarDorado,
+                  color: AppColors.mustardYellow,
                 ),
               ),
             ],
@@ -472,7 +481,7 @@ class AudienceList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (who, what) in _rows) ...[
-                const Divider(height: 1, color: AppColors.beigeMadera),
+                const Divider(height: 1, color: AppColors.peachSoda),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 26),
                   child: Flex(
@@ -483,7 +492,7 @@ class AudienceList extends StatelessWidget {
                         width: wide ? constraints.maxWidth * 0.42 : null,
                         child: Text(
                           who,
-                          style: landingDisplay(22, AppColors.marronCarbon),
+                          style: landingDisplay(22, AppColors.vintageBlack),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -494,7 +503,7 @@ class AudienceList extends StatelessWidget {
                           style: const TextStyle(
                             fontSize: 18,
                             height: 1.5,
-                            color: AppColors.marronCarbon,
+                            color: AppColors.vintageBlack,
                           ),
                         ),
                       ),

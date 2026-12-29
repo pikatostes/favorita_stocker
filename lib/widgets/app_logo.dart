@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
-/// Logotipo de La Favorita. Se usa como título en la barra superior de cada
+import '../app_design.dart';
+import '../theme.dart';
+
+/// Logotipo de La Favorita sobre una placa blanca, como un cartel esmaltado
+/// (el archivo es azul y se perdería sobre rojo o azul noche). Se usa como título en la barra superior de cada
 /// pestaña (Inicio, Lista, Previsión, Turnos, Admin y Cuenta).
 class AppLogo extends StatelessWidget {
-  /// Alto del logotipo dentro de la barra superior.
+  /// Alto total de la placa dentro de la barra superior.
   final double height;
 
   const AppLogo({super.key, this.height = 36});
@@ -11,15 +15,26 @@ class AppLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Align(
         alignment: Alignment.centerLeft,
-        child: Image.asset(
-          'lib/img/la-favorita-logo.png',
+        child: Container(
           height: height,
-          // El logo se dibuja a 24–36 px: no hace falta decodificar el PNG a
-          // 447×199 puntos.
-          cacheHeight:
-              (height * MediaQuery.devicePixelRatioOf(context)).round(),
-          fit: BoxFit.contain,
-          semanticLabel: 'La Favorita',
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(
+            color: AppColors.milkWhite,
+            borderRadius: BorderRadius.circular(AppRadii.sm),
+            border: Border.all(
+              color: AppColors.vintageBlack,
+              width: AppCartoon.borderThin,
+            ),
+          ),
+          child: Image.asset(
+            'lib/img/la-favorita-logo.png',
+            // El logo se dibuja a 24–36 px: no hace falta decodificar el PNG a
+            // 447×199 puntos.
+            cacheHeight:
+                (height * MediaQuery.devicePixelRatioOf(context)).round(),
+            fit: BoxFit.contain,
+            semanticLabel: 'La Favorita',
+          ),
         ),
       );
 }

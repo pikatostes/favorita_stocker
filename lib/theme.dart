@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_design.dart';
+import 'widgets/cartoon_border.dart';
 
 /// Paleta de marca de La Favorita.
 ///
@@ -11,7 +12,19 @@ import 'app_design.dart';
 /// - [verdePetroleo]: apoyo profundo.
 /// - [beigeMadera]: superficies y bordes cálidos.
 /// - [tintaClara]: texto principal sobre fondos oscuros.
+///
+/// Los ocho primeros son los de la guía «Happy Days Diner», la imagen actual;
+/// el resto alimenta las paletas anteriores, que siguen en el selector.
 abstract final class AppColors {
+  static const Color dinerRed = Color(0xFFC93232);
+  static const Color vanillaCream = Color(0xFFFFF0D5);
+  static const Color dinerTurquoise = Color(0xFF55B9B0);
+  static const Color mustardYellow = Color(0xFFF1C64B);
+  static const Color midnightBlue = Color(0xFF263C56);
+  static const Color peachSoda = Color(0xFFE7A17D);
+  static const Color vintageBlack = Color(0xFF30251F);
+  static const Color milkWhite = Color(0xFFFFFFFF);
+
   static const Color azulElectrico = Color(0xFF0576BA);
   static const Color azulClaro = Color(0xFF7CC7F0);
   static const Color ambarDorado = Color(0xFFE89E13);
@@ -23,6 +36,16 @@ abstract final class AppColors {
   static const Color tintaClara = Color(0xFFEFE3D6);
   static const Color grisCalido = Color(0xFFC7B9AB);
   static const Color cremaClara = Color(0xFFF8F2EA);
+}
+
+/// Familias tipográficas de la guía (licencia OFL en `lib/fonts`).
+abstract final class AppFonts {
+  /// Rótulos y titulares. Solo tiene un peso: no combinar con negrita.
+  static const String display = 'LilitaOne';
+  static const String body = 'NunitoSans';
+
+  /// Frases cortas y sellos; nunca párrafos.
+  static const String script = 'Pacifico';
 }
 
 /// Un tema concreto para comparar: agrupa la versión clara y la oscura de una
@@ -43,11 +66,26 @@ class AppPalette {
   });
 }
 
-/// Catálogo de propuestas de tema. Todas usan los seis colores de la paleta,
-/// pero reparten los roles (principal, acento, secundario y fondos) de distinta
+/// Catálogo de propuestas de tema. [diner] es la imagen de la aplicación; las
+/// demás usan los seis colores de la paleta anterior y reparten los roles (principal, acento, secundario y fondos) de distinta
 /// forma para poder compararlas en la aplicación real.
 abstract final class AppPalettes {
-  /// Azul eléctrico como protagonista, ámbar de acento. Es la opción base.
+  /// Diner americano de los 50: rojo y crema, con turquesa y mostaza.
+  ///
+  /// La guía define una sola paleta, sin versión nocturna: se ve igual aunque
+  /// el sistema esté en modo oscuro.
+  static final AppPalette diner = AppPalette(
+    id: 'diner',
+    name: 'Happy Days Diner',
+    description: 'Rojo y crema con turquesa y mostaza, estilo años 50.',
+    light: _dinerTheme,
+    dark: _dinerTheme,
+  );
+
+  static final ThemeData _dinerTheme =
+      _themeFrom(_dinerScheme, semantic: AppSemanticColors.diner);
+
+  /// Azul eléctrico como protagonista, ámbar de acento.
   static final AppPalette favorita = _make(
     id: 'favorita',
     name: 'Favorita (azul)',
@@ -109,6 +147,7 @@ abstract final class AppPalettes {
 
   /// Todas las propuestas, en el orden en que se muestran.
   static final List<AppPalette> all = [
+    diner,
     favorita,
     petroleo,
     madera,
@@ -117,13 +156,51 @@ abstract final class AppPalettes {
   ];
 
   static AppPalette byId(String id) =>
-      all.firstWhere((p) => p.id == id, orElse: () => favorita);
+      all.firstWhere((p) => p.id == id, orElse: () => diner);
 }
 
 /// Paleta seleccionada en tiempo de ejecución. La UI escucha este notificador
 /// (ver `main.dart`) para reconstruir el `MaterialApp` al cambiar de tema.
 final ValueNotifier<AppPalette> selectedPalette =
-    ValueNotifier<AppPalette>(AppPalettes.favorita);
+    ValueNotifier<AppPalette>(AppPalettes.diner);
+
+/// Solo usa los ocho colores de la guía, planos y sin tonos derivados. No parte
+/// de `fromSeed` porque rellenaría los roles restantes con colores inventados.
+const ColorScheme _dinerScheme = ColorScheme(
+  brightness: Brightness.light,
+  primary: AppColors.dinerRed,
+  onPrimary: AppColors.milkWhite,
+  primaryContainer: AppColors.mustardYellow,
+  onPrimaryContainer: AppColors.vintageBlack,
+  secondary: AppColors.dinerTurquoise,
+  onSecondary: AppColors.vintageBlack,
+  secondaryContainer: AppColors.dinerTurquoise,
+  onSecondaryContainer: AppColors.vintageBlack,
+  tertiary: AppColors.midnightBlue,
+  onTertiary: AppColors.milkWhite,
+  tertiaryContainer: AppColors.peachSoda,
+  onTertiaryContainer: AppColors.vintageBlack,
+  surface: AppColors.vanillaCream,
+  onSurface: AppColors.vintageBlack,
+  onSurfaceVariant: AppColors.midnightBlue,
+  surfaceContainerLowest: AppColors.milkWhite,
+  surfaceContainerLow: AppColors.milkWhite,
+  surfaceContainer: AppColors.vanillaCream,
+  surfaceContainerHigh: AppColors.vanillaCream,
+  surfaceContainerHighest: AppColors.vanillaCream,
+  outline: AppColors.vintageBlack,
+  outlineVariant: AppColors.peachSoda,
+  inverseSurface: AppColors.vintageBlack,
+  onInverseSurface: AppColors.vanillaCream,
+  inversePrimary: AppColors.mustardYellow,
+  error: AppColors.dinerRed,
+  onError: AppColors.milkWhite,
+  errorContainer: AppColors.dinerRed,
+  onErrorContainer: AppColors.milkWhite,
+  shadow: AppColors.vintageBlack,
+  scrim: AppColors.vintageBlack,
+  surfaceTint: Colors.transparent,
+);
 
 /// Construye una propuesta a partir de los roles de la paleta.
 AppPalette _make({
@@ -215,55 +292,59 @@ ColorScheme _scheme({
     errorContainer: isDark ? const Color(0xFF5A1A19) : const Color(0xFFF9DEDC),
     onErrorContainer:
         isDark ? const Color(0xFFFFDAD6) : const Color(0xFF410E0B),
+    shadow: isDark ? const Color(0xFF0E0908) : AppColors.vintageBlack,
     surfaceTint: Colors.transparent,
   );
 }
 
-/// Base común a los dos modos: superficies cálidas, tipografía compacta y
-/// controles interactivos con áreas táctiles cómodas.
-ThemeData _themeFrom(ColorScheme scheme) {
+/// Base común a los dos modos: rótulos gruesos, contornos de tinta con sombra
+/// dura y controles con áreas táctiles cómodas.
+///
+/// La «tinta» de los contornos es `ColorScheme.shadow`.
+ThemeData _themeFrom(ColorScheme scheme, {AppSemanticColors? semantic}) {
   final isDark = scheme.brightness == Brightness.dark;
   final base = ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
+    fontFamily: AppFonts.body,
     brightness: scheme.brightness,
     visualDensity: VisualDensity.standard,
     materialTapTargetSize: MaterialTapTargetSize.padded,
   );
 
+  final ink = scheme.shadow;
+
+  TextStyle? display(TextStyle? style) => style?.copyWith(
+        fontFamily: AppFonts.display,
+        fontWeight: FontWeight.w400,
+        letterSpacing: 0.2,
+        height: 1.15,
+      );
+
   final textTheme = base.textTheme.copyWith(
-    headlineLarge: base.textTheme.headlineLarge?.copyWith(
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.8,
-      height: 1.15,
-    ),
-    headlineMedium: base.textTheme.headlineMedium?.copyWith(
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.5,
-      height: 1.18,
-    ),
-    headlineSmall: base.textTheme.headlineSmall?.copyWith(
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.3,
-      height: 1.2,
-    ),
-    titleLarge: base.textTheme.titleLarge?.copyWith(
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.2,
-    ),
+    headlineLarge: display(base.textTheme.headlineLarge),
+    headlineMedium: display(base.textTheme.headlineMedium),
+    headlineSmall: display(base.textTheme.headlineSmall),
+    titleLarge: display(base.textTheme.titleLarge),
     titleMedium: base.textTheme.titleMedium?.copyWith(
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w700,
       height: 1.25,
     ),
     titleSmall: base.textTheme.titleSmall?.copyWith(
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w700,
       letterSpacing: 0.1,
     ),
     bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.4),
     bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.4),
-    bodySmall: base.textTheme.bodySmall?.copyWith(height: 1.35),
-    labelLarge: base.textTheme.labelLarge?.copyWith(
+    // Es el texto secundario: con el peso normal se perdía sobre crema y
+    // turquesa.
+    bodySmall: base.textTheme.bodySmall?.copyWith(
       fontWeight: FontWeight.w600,
+      letterSpacing: 0.1,
+      height: 1.35,
+    ),
+    labelLarge: base.textTheme.labelLarge?.copyWith(
+      fontWeight: FontWeight.w800,
       letterSpacing: 0.1,
     ),
     labelMedium: base.textTheme.labelMedium?.copyWith(
@@ -272,15 +353,43 @@ ThemeData _themeFrom(ColorScheme scheme) {
     ),
   );
 
-  final cardShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(AppRadii.lg),
-    side: BorderSide(
-      color: scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7),
-    ),
+  // Las barras y los diálogos no heredan el tamaño del `TextTheme`
+  // localizado: hay que fijarlo aquí.
+  final barTitle = textTheme.titleLarge?.copyWith(
+    color: scheme.onSurface,
+    fontSize: 22,
   );
 
-  final buttonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(AppRadii.md),
+  final cardShape = CartoonBorder(
+    side: BorderSide(color: ink, width: AppCartoon.border),
+    radius: AppRadii.lg,
+    shadow: AppCartoon.shadow,
+  );
+
+  final buttonShape = CartoonBorder(
+    side: BorderSide(color: ink, width: AppCartoon.borderThin),
+    radius: AppRadii.pill,
+    shadow: AppCartoon.shadowThin,
+  );
+
+  // Al pulsar, el botón se hunde en su sombra; desactivado queda hundido.
+  final buttonShapes = WidgetStateProperty.resolveWith<OutlinedBorder?>(
+    (states) => states.contains(WidgetState.disabled)
+        ? buttonShape.copyWith(
+            side: BorderSide(
+              color: scheme.outlineVariant,
+              width: AppCartoon.borderThin,
+            ),
+            pressed: 1,
+          )
+        : states.contains(WidgetState.pressed)
+            ? buttonShape.copyWith(pressed: 1)
+            : buttonShape,
+  );
+
+  final inkBorder = BorderSide(
+    color: isDark ? scheme.outline : ink,
+    width: AppCartoon.borderThin,
   );
 
   return base.copyWith(
@@ -295,7 +404,7 @@ ThemeData _themeFrom(ColorScheme scheme) {
       elevation: 0,
       scrolledUnderElevation: 0,
       toolbarHeight: 56,
-      titleTextStyle: textTheme.titleLarge?.copyWith(color: scheme.onSurface),
+      titleTextStyle: barTitle,
       iconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
       actionsIconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
     ),
@@ -310,31 +419,51 @@ ThemeData _themeFrom(ColorScheme scheme) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 46),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        shape: buttonShape,
+        disabledBackgroundColor: scheme.surface,
+        minimumSize: const Size(0, 50),
+        padding: const EdgeInsets.fromLTRB(20, 12, 23, 15),
         textStyle: textTheme.labelLarge,
         tapTargetSize: MaterialTapTargetSize.padded,
-      ),
+      ).copyWith(shape: buttonShapes),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 46),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: buttonShape,
-        side: BorderSide(color: scheme.outline),
+        minimumSize: const Size(0, 50),
+        padding: const EdgeInsets.fromLTRB(18, 12, 21, 15),
+        backgroundColor: scheme.surfaceContainerLowest,
+        foregroundColor: scheme.onSurface,
         textStyle: textTheme.labelLarge,
         tapTargetSize: MaterialTapTargetSize.padded,
+      ).copyWith(
+        shape: buttonShapes,
+        side: WidgetStateProperty.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? scheme.outlineVariant
+                : ink,
+            width: AppCartoon.borderThin,
+          ),
+        ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        shape: buttonShape,
+        shape: const StadiumBorder(),
         textStyle: textTheme.labelLarge,
         tapTargetSize: MaterialTapTargetSize.padded,
       ),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+      elevation: 0,
+      focusElevation: 0,
+      hoverElevation: 0,
+      highlightElevation: 0,
+      extendedTextStyle: textTheme.labelLarge,
+      shape: cardShape,
     ),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
@@ -350,11 +479,11 @@ ThemeData _themeFrom(ColorScheme scheme) {
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
-      fillColor: scheme.surfaceContainerLow,
+      fillColor: scheme.surfaceContainerLowest,
       isDense: false,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       hintStyle: textTheme.bodyMedium?.copyWith(
-        color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+        color: scheme.onSurfaceVariant,
       ),
       labelStyle: textTheme.bodyMedium?.copyWith(
         color: scheme.onSurfaceVariant,
@@ -362,23 +491,26 @@ ThemeData _themeFrom(ColorScheme scheme) {
       floatingLabelStyle: textTheme.bodySmall?.copyWith(color: scheme.primary),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadii.md),
-        borderSide: BorderSide(color: scheme.outlineVariant),
+        borderSide: inkBorder,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadii.md),
-        borderSide: BorderSide(color: scheme.outlineVariant),
+        borderSide: inkBorder,
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadii.md),
-        borderSide: BorderSide(color: scheme.primary, width: 1.6),
+        borderSide: BorderSide(color: scheme.primary, width: 3),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadii.md),
-        borderSide: BorderSide(color: scheme.error),
+        borderSide: BorderSide(
+          color: scheme.error,
+          width: AppCartoon.borderThin,
+        ),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadii.md),
-        borderSide: BorderSide(color: scheme.error, width: 1.6),
+        borderSide: BorderSide(color: scheme.error, width: 3),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
@@ -393,23 +525,29 @@ ThemeData _themeFrom(ColorScheme scheme) {
               ? scheme.onSurface
               : scheme.onSurfaceVariant,
           fontWeight: states.contains(WidgetState.selected)
-              ? FontWeight.w700
-              : FontWeight.w500,
+              ? FontWeight.w800
+              : FontWeight.w600,
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           size: 23,
           color: states.contains(WidgetState.selected)
-              ? scheme.primary
+              ? scheme.onPrimaryContainer
               : scheme.onSurfaceVariant,
         ),
+      ),
+      indicatorShape: StadiumBorder(
+        side: BorderSide(color: ink, width: AppCartoon.borderThin),
       ),
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       indicatorColor: scheme.primaryContainer,
-      selectedIconTheme: IconThemeData(color: scheme.primary, size: 24),
+      selectedIconTheme: IconThemeData(
+        color: scheme.onPrimaryContainer,
+        size: 24,
+      ),
       unselectedIconTheme:
           IconThemeData(color: scheme.onSurfaceVariant, size: 22),
       selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
@@ -423,7 +561,10 @@ ThemeData _themeFrom(ColorScheme scheme) {
     tabBarTheme: TabBarThemeData(
       labelColor: scheme.onSurface,
       unselectedLabelColor: scheme.onSurfaceVariant,
-      indicatorColor: scheme.primary,
+      indicator: UnderlineTabIndicator(
+        borderSide: BorderSide(color: scheme.primary, width: 4),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
       indicatorSize: TabBarIndicatorSize.label,
       dividerColor: Colors.transparent,
       labelStyle: textTheme.labelLarge,
@@ -433,10 +574,10 @@ ThemeData _themeFrom(ColorScheme scheme) {
       ),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: scheme.surfaceContainerHigh,
+      backgroundColor: scheme.surfaceContainerLow,
       selectedColor: scheme.secondaryContainer,
       disabledColor: scheme.surfaceContainer,
-      side: BorderSide(color: scheme.outlineVariant),
+      side: inkBorder,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
@@ -451,11 +592,12 @@ ThemeData _themeFrom(ColorScheme scheme) {
       backgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        side: BorderSide(color: scheme.outlineVariant),
+      shape: CartoonBorder(
+        side: BorderSide(color: ink, width: AppCartoon.border),
+        radius: AppRadii.xl,
+        shadow: 6,
       ),
-      titleTextStyle: textTheme.titleLarge?.copyWith(color: scheme.onSurface),
+      titleTextStyle: barTitle,
       contentTextStyle:
           textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
     ),
@@ -463,13 +605,14 @@ ThemeData _themeFrom(ColorScheme scheme) {
       backgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       modalBackgroundColor: scheme.surfaceContainerLow,
-      modalBarrierColor: Colors.black.withValues(alpha: 0.55),
+      modalBarrierColor: AppColors.vintageBlack.withValues(alpha: 0.55),
       showDragHandle: true,
       dragHandleColor: scheme.outline,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppRadii.xl),
         ),
+        side: BorderSide(color: ink, width: AppCartoon.border),
       ),
     ),
     listTileTheme: ListTileThemeData(
@@ -494,8 +637,11 @@ ThemeData _themeFrom(ColorScheme scheme) {
       contentTextStyle:
           textTheme.bodyMedium?.copyWith(color: scheme.onInverseSurface),
       actionTextColor: scheme.inversePrimary,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.md),
+      elevation: 0,
+      shape: CartoonBorder(
+        side: BorderSide(color: ink, width: AppCartoon.borderThin),
+        radius: AppRadii.md,
+        shadow: AppCartoon.shadow,
       ),
       insetPadding: const EdgeInsets.all(AppSpacing.lg),
     ),
@@ -512,9 +658,10 @@ ThemeData _themeFrom(ColorScheme scheme) {
       color: scheme.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.md),
-        side: BorderSide(color: scheme.outlineVariant),
+      shape: CartoonBorder(
+        side: BorderSide(color: ink, width: AppCartoon.borderThin),
+        radius: AppRadii.md,
+        shadow: AppCartoon.shadow,
       ),
       textStyle: textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
     ),
@@ -522,7 +669,7 @@ ThemeData _themeFrom(ColorScheme scheme) {
       style: ButtonStyle(
         minimumSize: const WidgetStatePropertyAll(Size(0, 42)),
         textStyle: WidgetStatePropertyAll(textTheme.labelMedium),
-        side: WidgetStatePropertyAll(BorderSide(color: scheme.outlineVariant)),
+        side: WidgetStatePropertyAll(inkBorder),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.md),
@@ -555,7 +702,7 @@ ThemeData _themeFrom(ColorScheme scheme) {
       radius: const Radius.circular(AppRadii.pill),
     ),
     extensions: [
-      isDark ? AppSemanticColors.dark : AppSemanticColors.light,
+      semantic ?? (isDark ? AppSemanticColors.dark : AppSemanticColors.light),
     ],
   );
 }

@@ -6,18 +6,21 @@ import 'package:intl/intl.dart' hide TextDirection;
 import '../../../app_design.dart';
 import '../../../data/consumption_stats.dart';
 import '../../../formats.dart';
+import '../../../theme.dart';
+import '../../../widgets/app_ui.dart';
 
 /// Máximo de productos comparables: con más líneas la gráfica no se lee.
 const int kMaxConsumptionSeries = 5;
 
-// Colores validados para daltonismo en este orden; no reordenar. Cada posición
-// lleva además su propia forma, para no depender solo del color.
+// Colores de la guía. Mostaza, turquesa y melocotón contrastan poco sobre
+// blanco: por eso las líneas llevan contorno de tinta y cada posición, además,
+// su propia forma. Los oscuros solo los usan las paletas anteriores.
 const _lightColors = [
-  Color(0xFF257DE0),
-  Color(0xFFF47230),
-  Color(0xFF00B894),
-  Color(0xFFF2A600),
-  Color(0xFFEE7FAC),
+  AppColors.dinerRed,
+  AppColors.dinerTurquoise,
+  AppColors.mustardYellow,
+  AppColors.midnightBlue,
+  AppColors.peachSoda,
 ];
 const _darkColors = [
   Color(0xFF338CED),
@@ -75,13 +78,15 @@ class _MarkerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final middle = size.height / 2;
-    canvas.drawLine(
-      Offset(0, middle),
-      Offset(size.width, middle),
-      Paint()
-        ..color = color
-        ..strokeWidth = 2,
-    );
+    for (final (stroke, width) in [(_ink, 4.5), (color, 2.5)]) {
+      canvas.drawLine(
+        Offset(0, middle),
+        Offset(size.width, middle),
+        Paint()
+          ..color = stroke
+          ..strokeWidth = width,
+      );
+    }
     _drawMarker(canvas, slot, Offset(size.width / 2, middle), color);
   }
 
@@ -90,9 +95,25 @@ class _MarkerPainter extends CustomPainter {
       old.slot != slot || old.color != color;
 }
 
+/// Tinta de los contornos de líneas y marcas.
+const _ink = AppColors.vintageBlack;
+
 void _drawMarker(Canvas canvas, int slot, Offset center, Color color) {
+  _drawShape(
+    canvas,
+    slot,
+    center,
+    Paint()
+      ..color = _ink
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 2.5,
+  );
+  _drawShape(canvas, slot, center, Paint()..color = color);
+}
+
+void _drawShape(Canvas canvas, int slot, Offset center, Paint paint) {
   const r = 4.5;
-  final paint = Paint()..color = color;
   Path polygon(List<Offset> points) =>
       Path()..addPolygon([for (final p in points) center + p * r], true);
   switch (slot) {
@@ -122,6 +143,29 @@ void _drawMarker(Canvas canvas, int slot, Offset center, Color color) {
         paint,
       );
   }
+}
+
+/// Valor que debe abarcar el eje para que un pico aislado no aplaste el resto.
+///
+/// En cada producto se descartan los valores que superan 2,5 veces su tercer
+/// cuartil. El recorte solo se aplica si de verdad libera espacio; si no,
+/// devuelve el máximo real.
+int consumptionAxisMax(Iterable<List<int>> series) {
+  var max = 0;
+  var typical = 0;
+  for (final values in series) {
+    final sorted = values.where((value) => value > 0).toList()..sort();
+    if (sorted.isEmpty) continue;
+    max = math.max(max, sorted.last);
+    final limit = sorted.length < 5
+        ? sorted.last
+        : sorted[(sorted.length * 0.75).floor()] * 2.5;
+    typical = math.max(
+      typical,
+      sorted.lastWhere((value) => value <= limit),
+    );
+  }
+  return max > typical * 1.6 ? typical : max;
 }
 
 /// Gráfica de líneas del consumo. Al pasar el ratón, tocar o arrastrar muestra
@@ -174,16 +218,19 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final maxValue =
+            widget.series.expand((series) => series.values).fold(0, math.max);
         final layout = _ChartLayout(
           size: Size(constraints.maxWidth, widget.height),
           count: widget.buckets.length,
-          maxValue:
-              widget.series.expand((series) => series.values).fold(0, math.max),
+          maxValue: maxValue,
+          axisMax:
+              consumptionAxisMax(widget.series.map((series) => series.values)),
           labelScale: textScaler.scale(11) / 11,
         );
         final active = _active;
 
-        return Semantics(
+        final chart = Semantics(
           label: 'Gráfica de consumo ${widget.bucket.label} de '
               '${widget.series.map((series) => series.name).join(', ')}. '
               'Los valores están disponibles en la vista de tabla.',
@@ -230,6 +277,19 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
               ),
             ),
           ),
+        );
+        if (!layout.clipped) return chart;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            chart,
+            const SizedBox(height: AppSpacing.xs),
+            MutedText(
+              'Los picos por encima de '
+              '${NumberFormat.decimalPattern('es').format(layout.top)} uds '
+              'están recortados; se indica su valor.',
+            ),
+          ],
         );
       },
     );
@@ -299,16 +359,28 @@ class _ChartLayout {
   final int top;
   final Rect plot;
 
-  const _ChartLayout._(this.size, this.count, this.step, this.top, this.plot);
+  /// Hay valores por encima del eje, que se dibujan recortados arriba.
+  final bool clipped;
+
+  const _ChartLayout._(
+    this.size,
+    this.count,
+    this.step,
+    this.top,
+    this.plot,
+    this.clipped,
+  );
 
   factory _ChartLayout({
     required Size size,
     required int count,
     required int maxValue,
+    required int axisMax,
     required double labelScale,
   }) {
-    final step = _niceStep(maxValue);
-    final top = math.max(1, (maxValue / step).ceil()) * step;
+    final step = _niceStep(axisMax);
+    final top = math.max(1, (axisMax / step).ceil()) * step;
+    final clipped = maxValue > top;
     final left =
         (NumberFormat.decimalPattern('es').format(top).length * 7 + 10) *
             labelScale;
@@ -317,7 +389,14 @@ class _ChartLayout {
       count,
       step,
       top,
-      Rect.fromLTRB(left, 10, size.width - 10, size.height - 24 * labelScale),
+      Rect.fromLTRB(
+        left,
+        // Hueco para el valor de los picos recortados.
+        clipped ? 24 * labelScale : 10,
+        size.width - 10,
+        size.height - 24 * labelScale,
+      ),
+      clipped,
     );
   }
 
@@ -336,7 +415,7 @@ class _ChartLayout {
       ? plot.center.dx
       : plot.left + plot.width * index / (count - 1);
 
-  double y(int value) => plot.bottom - plot.height * value / top;
+  double y(int value) => plot.bottom - plot.height * math.min(value, top) / top;
 
   int indexAt(double dx) => count <= 1
       ? 0
@@ -415,19 +494,39 @@ class _ChartPainter extends CustomPainter {
           Offset(layout.x(i), layout.y(values[i])),
       ];
       if (points.isEmpty) continue;
-      canvas.drawPath(
-        Path()..addPolygon(points, false),
-        Paint()
-          ..color = colors[s]
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..strokeJoin = StrokeJoin.round,
-      );
+      final line = Path()..addPolygon(points, false);
+      for (final (stroke, width) in [(_ink, 4.5), (colors[s], 2.5)]) {
+        canvas.drawPath(
+          line,
+          Paint()
+            ..color = stroke
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = width
+            ..strokeJoin = StrokeJoin.round,
+        );
+      }
       for (var i = 0; i < points.length; i++) {
         if (roomy || i == active || i == points.length - 1) {
           _drawMarker(canvas, series[s].slot, points[i], colors[s]);
         }
       }
+    }
+    if (layout.clipped) _paintPeaks(canvas, number);
+  }
+
+  /// Valor real de los picos recortados, sobre su punto y sin pisarse.
+  void _paintPeaks(Canvas canvas, NumberFormat number) {
+    var nextFree = double.negativeInfinity;
+    for (var i = 0; i < layout.count; i++) {
+      final value = series.map((s) => s.values[i]).fold(0, math.max);
+      if (value <= layout.top) continue;
+      final label = _text(number.format(value));
+      final left = (layout.x(i) - label.width / 2)
+          .clamp(0.0, math.max(0.0, layout.size.width - label.width))
+          .toDouble();
+      if (left < nextFree) continue;
+      label.paint(canvas, Offset(left, layout.plot.top - label.height - 7));
+      nextFree = left + label.width + 4;
     }
   }
 

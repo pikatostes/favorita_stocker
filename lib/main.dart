@@ -241,6 +241,7 @@ class _StockBarAppState extends State<StockBarApp> {
         builder: (_, palette, __) => MaterialApp(
           navigatorKey: _navigator,
           title: 'La Favorita - Stock Bar',
+          debugShowCheckedModeBanner: false,
           locale: const Locale('es'),
           supportedLocales: const [Locale('es')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,

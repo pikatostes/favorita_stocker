@@ -28,6 +28,9 @@ class HomeContent extends StatelessWidget {
   final ValueChanged<NightListSummary> onOpenPlan;
   final VoidCallback? onOpenTasks;
   final ValueChanged<AppNotice>? onOpenNotice;
+  final VoidCallback? onOpenShifts;
+  final VoidCallback? onOpenList;
+  final ValueChanged<DateTime>? onOpenCalendar;
 
   const HomeContent({
     super.key,
@@ -39,6 +42,9 @@ class HomeContent extends StatelessWidget {
     required this.onOpenPlan,
     this.onOpenTasks,
     this.onOpenNotice,
+    this.onOpenShifts,
+    this.onOpenList,
+    this.onOpenCalendar,
   });
 
   bool get _isAdmin => user?.role == UserRole.admin;
@@ -68,6 +74,7 @@ class HomeContent extends StatelessWidget {
                     data: data,
                     user: user,
                     onOpenNotice: onOpenNotice,
+                    onOpenCalendar: onOpenCalendar,
                   ),
                   if (user?.isBarMaintainer == true)
                     MaintainerTasksCard(onOpenTasks: onOpenTasks),
@@ -108,6 +115,8 @@ class HomeContent extends StatelessWidget {
         working: working,
         onGenerate: onGenerate,
         onPublish: onPublish,
+        onOpenShifts: onOpenShifts,
+        onOpenList: onOpenList,
       );
     }
 

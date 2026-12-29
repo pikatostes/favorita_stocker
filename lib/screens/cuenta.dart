@@ -237,8 +237,7 @@ class _CuentaScreenState extends State<CuentaScreen> {
                             Theme.of(context).colorScheme.onPrimaryContainer,
                         textStyle: Theme.of(context)
                             .textTheme
-                            .headlineMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                            .headlineMedium,
                       ),
                       Positioned(
                         right: -4,

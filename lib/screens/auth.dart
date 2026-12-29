@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../app_routes.dart';
 import '../auth_controller.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/retro_art.dart';
 
 /// Pantalla previa a la aplicación: inicio de sesión o creación de cuenta.
 class AuthScreen extends StatefulWidget {
@@ -108,160 +109,184 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final light = scheme.brightness == Brightness.light;
+    final sign = light ? scheme.secondary : scheme.surface;
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Form(
-                    key: _form,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const AppLogo(height: 56),
-                        const SizedBox(height: 20),
-                        Text(
-                          _registering ? 'Crear cuenta' : 'Iniciar sesión',
-                          style: theme.textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _registering
-                              ? 'Regístrate para acceder a la aplicación.'
-                              : 'Accede con tu email y contraseña.',
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 20),
-                        if (_registering) ...[
-                          TextFormField(
-                            controller: _name,
-                            textInputAction: TextInputAction.next,
-                            textCapitalization: TextCapitalization.words,
-                            autofillHints: const [AutofillHints.givenName],
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre',
-                              prefixIcon: Icon(Icons.person_outline),
-                            ),
-                            validator: (value) => (value ?? '').trim().isEmpty
-                                ? 'Introduce tu nombre.'
-                                : null,
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _surname,
-                            textInputAction: TextInputAction.next,
-                            textCapitalization: TextCapitalization.words,
-                            autofillHints: const [AutofillHints.familyName],
-                            decoration: const InputDecoration(
-                              labelText: 'Apellidos',
-                              prefixIcon: Icon(Icons.badge_outlined),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        TextFormField(
-                          controller: _email,
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          autofillHints: const [AutofillHints.email],
-                          decoration: const InputDecoration(
-                            labelText: 'Email',
-                            prefixIcon: Icon(Icons.mail_outline),
-                          ),
-                          validator: _validateEmail,
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _password,
-                          obscureText: _obscure,
-                          textInputAction: _registering
-                              ? TextInputAction.next
-                              : TextInputAction.done,
-                          autofillHints: const [AutofillHints.password],
-                          onFieldSubmitted:
-                              _registering ? null : (_) => _submit(),
-                          decoration: InputDecoration(
-                            labelText: 'Contraseña',
-                            prefixIcon: const Icon(Icons.lock_outline),
-                            suffixIcon: IconButton(
-                              tooltip: _obscure
-                                  ? 'Mostrar contraseña'
-                                  : 'Ocultar contraseña',
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
+      body: Sunburst(
+        color: sign,
+        ray: light ? scheme.surface : scheme.surfaceContainerLow,
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const RetroMascot(height: 130),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Form(
+                          key: _form,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const AppLogo(height: 56),
+                              const SizedBox(height: 20),
+                              Text(
+                                _registering
+                                    ? 'Crear cuenta'
+                                    : 'Iniciar sesión',
+                                style: theme.textTheme.headlineMedium
+                                    ?.copyWith(color: scheme.primary),
                               ),
-                              onPressed: () =>
-                                  setState(() => _obscure = !_obscure),
-                            ),
-                          ),
-                          validator: _validatePassword,
-                        ),
-                        if (_registering) ...[
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _confirm,
-                            obscureText: _obscure,
-                            textInputAction: TextInputAction.done,
-                            onFieldSubmitted: (_) => _submit(),
-                            decoration: const InputDecoration(
-                              labelText: 'Repetir contraseña',
-                              prefixIcon: Icon(Icons.lock_reset_outlined),
-                            ),
-                            validator: (value) => value != _password.text
-                                ? 'Las contraseñas no coinciden.'
-                                : null,
-                          ),
-                        ],
-                        if (_error != null) ...[
-                          const SizedBox(height: 16),
-                          Text(
-                            _error!,
-                            style: TextStyle(
-                              color: theme.colorScheme.error,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 24),
-                        FilledButton(
-                          onPressed: _busy ? null : _submit,
-                          child: _busy
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                              const SizedBox(height: 4),
+                              Text(
+                                _registering
+                                    ? 'Regístrate para acceder a la aplicación.'
+                                    : 'Accede con tu email y contraseña.',
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                              const SizedBox(height: 20),
+                              if (_registering) ...[
+                                TextFormField(
+                                  controller: _name,
+                                  textInputAction: TextInputAction.next,
+                                  textCapitalization: TextCapitalization.words,
+                                  autofillHints: const [
+                                    AutofillHints.givenName
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Nombre',
+                                    prefixIcon: Icon(Icons.person_outline),
                                   ),
-                                )
-                              : Text(
-                                  _registering ? 'Crear cuenta' : 'Entrar',
+                                  validator: (value) =>
+                                      (value ?? '').trim().isEmpty
+                                          ? 'Introduce tu nombre.'
+                                          : null,
                                 ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton(
-                          onPressed: _busy ? null : _toggleMode,
-                          child: Text(
-                            _registering
-                                ? 'Ya tengo cuenta · Iniciar sesión'
-                                : 'No tengo cuenta · Registrarme',
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _surname,
+                                  textInputAction: TextInputAction.next,
+                                  textCapitalization: TextCapitalization.words,
+                                  autofillHints: const [
+                                    AutofillHints.familyName
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Apellidos',
+                                    prefixIcon: Icon(Icons.badge_outlined),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              TextFormField(
+                                controller: _email,
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [AutofillHints.email],
+                                decoration: const InputDecoration(
+                                  labelText: 'Email',
+                                  prefixIcon: Icon(Icons.mail_outline),
+                                ),
+                                validator: _validateEmail,
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _password,
+                                obscureText: _obscure,
+                                textInputAction: _registering
+                                    ? TextInputAction.next
+                                    : TextInputAction.done,
+                                autofillHints: const [AutofillHints.password],
+                                onFieldSubmitted:
+                                    _registering ? null : (_) => _submit(),
+                                decoration: InputDecoration(
+                                  labelText: 'Contraseña',
+                                  prefixIcon: const Icon(Icons.lock_outline),
+                                  suffixIcon: IconButton(
+                                    tooltip: _obscure
+                                        ? 'Mostrar contraseña'
+                                        : 'Ocultar contraseña',
+                                    icon: Icon(
+                                      _obscure
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                    ),
+                                    onPressed: () =>
+                                        setState(() => _obscure = !_obscure),
+                                  ),
+                                ),
+                                validator: _validatePassword,
+                              ),
+                              if (_registering) ...[
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _confirm,
+                                  obscureText: _obscure,
+                                  textInputAction: TextInputAction.done,
+                                  onFieldSubmitted: (_) => _submit(),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Repetir contraseña',
+                                    prefixIcon: Icon(Icons.lock_reset_outlined),
+                                  ),
+                                  validator: (value) => value != _password.text
+                                      ? 'Las contraseñas no coinciden.'
+                                      : null,
+                                ),
+                              ],
+                              if (_error != null) ...[
+                                const SizedBox(height: 16),
+                                Text(
+                                  _error!,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.error,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 24),
+                              FilledButton(
+                                onPressed: _busy ? null : _submit,
+                                child: _busy
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Text(
+                                        _registering
+                                            ? 'Crear cuenta'
+                                            : 'Entrar',
+                                      ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton(
+                                onPressed: _busy ? null : _toggleMode,
+                                child: Text(
+                                  _registering
+                                      ? 'Ya tengo cuenta · Iniciar sesión'
+                                      : 'No tengo cuenta · Registrarme',
+                                ),
+                              ),
+                              if (kIsWeb)
+                                TextButton.icon(
+                                  onPressed: _busy ? null : _backToHome,
+                                  icon: const Icon(Icons.arrow_back, size: 18),
+                                  label: const Text(
+                                      'Volver a la página principal'),
+                                ),
+                            ],
                           ),
                         ),
-                        if (kIsWeb)
-                          TextButton.icon(
-                            onPressed: _busy ? null : _backToHome,
-                            icon: const Icon(Icons.arrow_back, size: 18),
-                            label: const Text('Volver a la página principal'),
-                          ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),

@@ -366,7 +366,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
         borderRadius: BorderRadius.circular(AppRadii.pill),
         border: Border.all(
           color: hasValue
-              ? theme.colorScheme.primary.withValues(alpha: 0.28)
+              ? theme.colorScheme.outline
               : theme.colorScheme.outlineVariant,
         ),
       ),

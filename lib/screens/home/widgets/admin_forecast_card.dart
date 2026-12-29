@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app_design.dart';
 import '../../../data/home_data.dart';
@@ -15,6 +16,7 @@ class AdminForecastCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final number = NumberFormat.decimalPattern('es');
     final result = data.forecast;
     final all = result?.items ?? const [];
     final items = all.take(maxItems).toList();
@@ -52,16 +54,17 @@ class AdminForecastCard extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Text(
-                    '${item.units} uds',
+                    '${number.format(item.units)} uds',
+                    textAlign: TextAlign.right,
                     style: theme.textTheme.labelLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   SizedBox(
-                    width: 58,
+                    width: 64 * MediaQuery.textScalerOf(context).scale(12) / 12,
                     child: Text(
-                      '${item.boxes} cajas',
+                      formatCount(item.boxes, 'caja', 'cajas'),
                       textAlign: TextAlign.right,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,

@@ -34,3 +34,7 @@ String formatShortDateIso(String date) => formatShortDate(DateTime.parse(date));
 /// Mes y año en español: «Noviembre 2026».
 String formatMonthLabel(DateTime date) =>
     capitalize(DateFormat('MMMM yyyy', 'es').format(date));
+
+/// Cantidad con su nombre en singular o plural: «1 caja», «3 cajas».
+String formatCount(int count, String one, String many) =>
+    '$count ${count == 1 ? one : many}';

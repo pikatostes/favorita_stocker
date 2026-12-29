@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../app_design.dart';
+import '../theme.dart';
+import 'retro_art.dart';
 
 /// Tarjeta de sección con un icono y un título, seguida de su contenido.
 class AppSectionCard extends StatelessWidget {
@@ -12,6 +14,10 @@ class AppSectionCard extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final bool dense;
 
+  /// Panel principal de la pantalla: título de rótulo e icono destacado. Debe
+  /// haber como mucho uno por pantalla.
+  final bool prominent;
+
   const AppSectionCard({
     super.key,
     required this.icon,
@@ -21,6 +27,7 @@ class AppSectionCard extends StatelessWidget {
     this.trailing,
     this.padding,
     this.dense = false,
+    this.prominent = false,
   });
 
   @override
@@ -44,16 +51,20 @@ class AppSectionCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: dense ? 26 : 30,
-                  height: dense ? 26 : 30,
+                  width: dense ? 28 : 34,
+                  height: dense ? 28 : 34,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                    color: prominent
+                        ? theme.colorScheme.primaryContainer
+                        : theme.colorScheme.surfaceContainerHigh,
+                    shape: BoxShape.circle,
                   ),
                   child: Icon(
                     icon,
-                    size: dense ? 16 : 18,
-                    color: theme.colorScheme.onPrimaryContainer,
+                    size: dense ? 15 : 18,
+                    color: prominent
+                        ? theme.colorScheme.onPrimaryContainer
+                        : theme.colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -62,13 +73,16 @@ class AppSectionCard extends StatelessWidget {
                     header: true,
                     child: Text(
                       title,
-                      style: (dense
-                              ? theme.textTheme.titleSmall
-                              : theme.textTheme.titleMedium)
-                          ?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurface,
-                      ),
+                      style: prominent
+                          ? theme.textTheme.titleLarge
+                              ?.copyWith(color: theme.colorScheme.onSurface)
+                          : (dense
+                                  ? theme.textTheme.titleSmall
+                                  : theme.textTheme.titleMedium)
+                              ?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSurface,
+                            ),
                     ),
                   ),
                 ),
@@ -217,7 +231,6 @@ class AlertBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.background,
         borderRadius: BorderRadius.circular(AppRadii.md),
-        border: Border.all(color: colors.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,32 +304,32 @@ class AppStatTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.background,
         borderRadius: BorderRadius.circular(AppRadii.md),
-        border: Border.all(
-          color: tone == AppTone.neutral
-              ? theme.colorScheme.outlineVariant
-              : colors.border,
-        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(icon, size: dense ? 14 : 16, color: colors.foreground),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: (dense
-                          ? theme.textTheme.labelSmall
-                          : theme.textTheme.labelMedium)
-                      ?.copyWith(color: colors.foreground),
+          LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                // En tres columnas de móvil el icono cortaría la etiqueta.
+                if (constraints.maxWidth >= 96) ...[
+                  Icon(icon, size: dense ? 14 : 16, color: colors.foreground),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: (dense
+                            ? theme.textTheme.labelSmall
+                            : theme.textTheme.labelMedium)
+                        ?.copyWith(color: colors.foreground),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           SizedBox(height: dense ? 4 : 6),
           Text(
@@ -324,11 +337,12 @@ class AppStatTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: (dense
-                    ? theme.textTheme.titleMedium
-                    : theme.textTheme.headlineSmall)
+                    ? theme.textTheme.headlineSmall
+                    : theme.textTheme.headlineMedium)
                 ?.copyWith(
               color: colors.foreground,
-              fontWeight: FontWeight.w800,
+              fontFamily: AppFonts.display,
+              fontWeight: FontWeight.w400,
               height: 1.05,
             ),
           ),
@@ -338,7 +352,7 @@ class AppStatTile extends StatelessWidget {
               hint!,
               maxLines: 2,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.foreground.withValues(alpha: 0.82),
+                color: colors.foreground,
               ),
             ),
           ],
@@ -380,7 +394,6 @@ class AppStatsRow extends StatelessWidget {
                   stat.value,
                   style: theme.textTheme.titleLarge?.copyWith(
                     color: stat.color,
-                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 Text(
@@ -447,11 +460,14 @@ class AppPageHeader extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 2),
                   child: Text(
-                    eyebrow!.toUpperCase(),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.1,
+                    eyebrow!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFamily: AppFonts.script,
+                      fontWeight: FontWeight.w400,
+                      height: 1.4,
                     ),
                   ),
                 ),
@@ -465,8 +481,7 @@ class AppPageHeader extends StatelessWidget {
                           ? theme.textTheme.titleLarge
                           : theme.textTheme.headlineSmall)
                       ?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.primary,
                   ),
                 ),
               ),
@@ -492,8 +507,7 @@ class AppPageHeader extends StatelessWidget {
       padding: padding,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final stack =
-              !inlineActions &&
+          final stack = !inlineActions &&
               actions.isNotEmpty &&
               (constraints.maxWidth < 720 || actions.length > 3);
           if (actions.isEmpty) return titleBlock;
@@ -605,17 +619,14 @@ class AppEmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(AppRadii.lg),
-                ),
+              Starburst(
+                size: 72,
+                color: theme.colorScheme.primaryContainer,
+                ink: theme.colorScheme.shadow,
                 child: Icon(
                   icon,
-                  size: 26,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  size: 28,
+                  color: theme.colorScheme.onPrimaryContainer,
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -666,19 +677,7 @@ class AppErrorState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(AppRadii.lg),
-                ),
-                child: Icon(
-                  Icons.error_outline,
-                  size: 26,
-                  color: theme.colorScheme.onErrorContainer,
-                ),
-              ),
+              const RetroMascot(height: 96, mood: MascotMood.worried),
               const SizedBox(height: AppSpacing.md),
               Text(
                 title,

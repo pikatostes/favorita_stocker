@@ -9,6 +9,7 @@ import 'package:stock_bar/screens/home/widgets/admin_forecast_card.dart';
 import 'package:stock_bar/screens/home/widgets/admin_planning_card.dart';
 import 'package:stock_bar/screens/home/widgets/admin_tonight_card.dart';
 import 'package:stock_bar/screens/home/widgets/consumption_card.dart';
+import 'package:stock_bar/screens/home/widgets/consumption_chart.dart';
 import 'package:stock_bar/shifts.dart';
 import 'package:stock_bar/theme.dart';
 
@@ -80,7 +81,11 @@ Future<ConsumptionData> _load(DateTime _) async {
   );
 }
 
-Future<void> _pump(WidgetTester tester, double width) async {
+Future<void> _pump(
+  WidgetTester tester,
+  double width, {
+  VoidCallback? onOpenShifts,
+}) async {
   tester.view.physicalSize = Size(width, 1500);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -94,6 +99,7 @@ Future<void> _pump(WidgetTester tester, double width) async {
           working: false,
           onGenerate: () {},
           onPublish: () {},
+          onOpenShifts: onOpenShifts,
           loadConsumption: _load,
         ),
       ),
@@ -115,9 +121,9 @@ void main() {
       await _pump(tester, width);
       final order = [
         AdminTonightCard,
-        ConsumptionCard,
         AdminForecastCard,
         AdminPlanningCard,
+        ConsumptionCard,
       ].map((type) => rect(tester, type)).toList();
       for (var i = 1; i < order.length; i++) {
         expect(order[i].top, greaterThan(order[i - 1].bottom));
@@ -126,56 +132,54 @@ void main() {
     });
   }
 
-  for (final width in const [600.0, 976.0, 1039.0]) {
-    testWidgets('en medio (${width.toInt()}) el consumo ocupa la fila', (
-      tester,
-    ) async {
-      await _pump(tester, width);
-      final consumption = rect(tester, ConsumptionCard);
-      final tonight = rect(tester, AdminTonightCard);
-      final forecast = rect(tester, AdminForecastCard);
-      expect(consumption.width, width);
-      expect(tonight.top, greaterThan(consumption.bottom));
-      expect(forecast.top, tonight.top);
-      expect(forecast.left, greaterThan(tonight.right));
-      expect(rect(tester, AdminPlanningCard).width, width);
-      expect(tester.takeException(), isNull);
-    });
-  }
-
-  for (final width in const [1040.0, 1136.0, 1592.0]) {
-    testWidgets('en grande (${width.toInt()}) el consumo es la mayor', (
-      tester,
-    ) async {
+  for (final width in const [600.0, 976.0, 1040.0, 1136.0, 1592.0]) {
+    testWidgets('en ancho (${width.toInt()}) la noche va antes que el consumo',
+        (tester) async {
       await _pump(tester, width);
       final consumption = rect(tester, ConsumptionCard);
       final tonight = rect(tester, AdminTonightCard);
       final forecast = rect(tester, AdminForecastCard);
       final planning = rect(tester, AdminPlanningCard);
-      expect(tonight.top, consumption.top);
-      expect(tonight.left, greaterThan(consumption.right));
-      expect(planning.top, greaterThan(consumption.bottom));
-      expect(planning.width, consumption.width);
-      expect(forecast.top, greaterThan(tonight.bottom));
-      expect(forecast.left, tonight.left);
-      double area(Rect r) => r.width * r.height;
-      for (final other in [tonight, forecast, planning]) {
-        expect(area(consumption), greaterThan(area(other)));
-      }
+      expect(tonight.top, 0);
+      expect(forecast.left, greaterThan(tonight.right));
+      expect(planning.top, greaterThan(tonight.bottom));
+      expect(planning.width, width);
+      expect(consumption.top, greaterThan(planning.bottom));
+      expect(consumption.width, width);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('una planta sin turnos ofrece asignarlos', (tester) async {
+    var opened = 0;
+    await _pump(tester, 1136, onOpenShifts: () => opened++);
+    await tester.tap(find.text('Terraza'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Asignar turnos'));
+    expect(opened, 1);
+  });
 
   testWidgets('al redimensionar conserva los productos elegidos', (
     tester,
   ) async {
     await _pump(tester, 1136);
-    await tester.tap(find.byTooltip('Quitar Cruzcampo'));
+    final button = find.text('Elegir productos');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('consumo-producto-1')));
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    List<String> names() => [
+          for (final series in tester
+              .widget<ConsumptionChart>(find.byType(ConsumptionChart))
+              .series)
+            series.name,
+        ];
+    expect(names(), ['Coca-Cola', 'Nestea']);
     for (final width in const [800.0, 343.0, 1136.0]) {
       await _pump(tester, width);
-      expect(find.byTooltip('Quitar Cruzcampo'), findsNothing);
-      expect(find.byTooltip('Quitar Coca-Cola'), findsOneWidget);
+      expect(names(), ['Coca-Cola', 'Nestea']);
     }
   });
 }

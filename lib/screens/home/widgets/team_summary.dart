@@ -23,7 +23,7 @@ class TeamSummary extends StatelessWidget {
             value: '$people',
             label: 'Personas',
             icon: Icons.groups_outlined,
-            tone: AppTone.info,
+            tone: people == 0 ? AppTone.warning : AppTone.neutral,
             dense: true,
           ),
         ),

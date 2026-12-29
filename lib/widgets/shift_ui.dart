@@ -56,7 +56,7 @@ class DayStartLine extends StatelessWidget {
         vertical: dense ? 5 : 7,
       ),
       decoration: BoxDecoration(
-        color: cs.primaryContainer.withValues(alpha: 0.55),
+        color: cs.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(AppRadii.sm),
       ),
       child: Row(
@@ -65,7 +65,7 @@ class DayStartLine extends StatelessWidget {
           Icon(
             Icons.login,
             size: dense ? 15 : 17,
-            color: cs.onPrimaryContainer,
+            color: cs.onSurface,
           ),
           const SizedBox(width: 6),
           Expanded(
@@ -76,7 +76,7 @@ class DayStartLine extends StatelessWidget {
                       ? theme.textTheme.bodySmall
                       : theme.textTheme.bodyMedium)
                   ?.copyWith(
-                color: cs.onPrimaryContainer,
+                color: cs.onSurface,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -96,6 +96,9 @@ class FloorShiftTabs extends StatelessWidget {
   final Map<int, String?> avatars;
 
   final String emptyLabel;
+
+  /// Acceso directo que se ofrece en una planta sin turnos.
+  final Widget? emptyAction;
   final Set<Floor> noOpener;
 
   const FloorShiftTabs({
@@ -103,6 +106,7 @@ class FloorShiftTabs extends StatelessWidget {
     required this.shifts,
     this.avatars = const {},
     required this.emptyLabel,
+    this.emptyAction,
     this.noOpener = const {},
   });
 
@@ -154,14 +158,24 @@ class FloorShiftTabs extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (floorShifts.isEmpty)
-                          MutedText(emptyLabel)
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: AppSpacing.md,
+                            runSpacing: AppSpacing.sm,
+                            children: [
+                              MutedText(emptyLabel),
+                              if (emptyAction != null) emptyAction!,
+                            ],
+                          )
                         else
                           _TeamGrid(shifts: floorShifts, avatars: avatars),
                         if (noOpener.contains(floor))
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: AlertBanner(
-                              message: 'Sin opener en ${floor.label}.',
+                              message: 'Falta alguien que pueda abrir '
+                                  '${floor.label}',
                               tone: AppTone.warning,
                               dense: true,
                             ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../formats.dart';
 import '../../app_design.dart';
 import '../../db.dart';
 import '../../models.dart';
@@ -155,7 +156,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
           setState(() => _terrace = selection.first),
     );
     final summary = Text(
-      '${products.length} productos · '
+      '${formatCount(products.length, 'producto', 'productos')} · '
       '${_terrace ? 'stock de terraza' : 'stock general'}'
       '${widget.readOnly ? '' : ' · usa ⋮ para editar, ajustar stock o eliminar'}',
       style: theme.textTheme.bodySmall?.copyWith(

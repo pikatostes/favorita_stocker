@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app_routes.dart';
 import '../../theme.dart';
 import '../../widgets/app_logo.dart';
+import '../../widgets/retro_art.dart';
 import 'crate_art.dart';
 import 'landing_demo.dart';
 import 'landing_sections.dart';
@@ -98,7 +99,7 @@ class _LandingScreenState extends State<LandingScreen> {
   @override
   Widget build(BuildContext context) => Theme(
         // La portada tiene sus propios colores: no sigue el modo oscuro.
-        data: AppPalettes.favorita.light,
+        data: AppPalettes.diner.light,
         child: Scaffold(
           body: SafeArea(
             bottom: false,
@@ -132,9 +133,10 @@ class _LandingScreenState extends State<LandingScreen> {
           onContact: widget.contactEmail.isEmpty ? null : _requestDemo,
           onDemo: _showDemo,
         ),
+        const CheckerStrip(cell: 16),
         LandingBand(
           key: _stopKeys[1],
-          color: AppColors.cremaClara,
+          color: AppColors.vanillaCream,
           child: const LandingMoment(
             hour: '16:00',
             title: 'Cada planta sabe quién abre',
@@ -142,28 +144,28 @@ class _LandingScreenState extends State<LandingScreen> {
                 'mínimo de gente por planta que tú decidas. La app reparte las '
                 'horas entre el equipo; tú retocas y publicas, y cada persona '
                 'recibe el aviso de su turno.',
-            ink: AppColors.marronCarbon,
-            accent: AppColors.azulElectrico,
+            ink: AppColors.vintageBlack,
+            accent: AppColors.dinerRed,
             sample: ShiftSample(),
           ),
         ),
         LandingBand(
           key: _stopKeys[2],
-          color: AppColors.azulElectrico,
+          color: AppColors.dinerTurquoise,
           child: const LandingMoment(
             hour: '21:00',
             title: 'Con el bar lleno, nada se queda en el aire',
             body: 'Las tareas tienen responsable, prioridad y fecha, y las de '
                 'siempre se repiten solas. Si algo se rompe, cualquiera lo '
                 'apunta en el momento y se sigue hasta que está resuelto.',
-            ink: Colors.white,
-            accent: Colors.white,
+            ink: AppColors.vintageBlack,
+            accent: AppColors.milkWhite,
             sample: BoardSample(),
           ),
         ),
         LandingBand(
           key: _stopKeys[3],
-          color: AppColors.marronProfundo,
+          color: AppColors.vintageBlack,
           child: const LandingMoment(
             hour: '04:00',
             title: 'Apuntas lo gastado y las cajas salen hechas',
@@ -171,28 +173,29 @@ class _LandingScreenState extends State<LandingScreen> {
                 'descuenta solo. La app monta las cajas, aprovecha los huecos '
                 'y las reparte en los viajes justos. Pruébalo aquí: es el mismo '
                 'cálculo que usa la app.',
-            ink: AppColors.cremaClara,
-            accent: AppColors.ambarDorado,
+            ink: AppColors.vanillaCream,
+            accent: AppColors.mustardYellow,
             stacked: true,
             sample: CrateDemo(),
           ),
         ),
         LandingBand(
           key: _stopKeys[4],
-          color: AppColors.verdePetroleo,
+          color: AppColors.midnightBlue,
           child: const LandingMoment(
             hour: '12:00',
             title: 'Y al día siguiente, ya sabes qué subir',
             body: 'La previsión parte de tus últimas ocho noches comparables '
                 'y da más peso a las recientes. La ajusta con la misma época '
                 'de años anteriores y añade un 10 % de margen.',
-            ink: AppColors.cremaClara,
-            accent: AppColors.azulClaro,
+            ink: AppColors.vanillaCream,
+            accent: AppColors.dinerTurquoise,
             sample: ForecastSample(),
           ),
         ),
+        const CheckerStrip(cell: 16),
         LandingBand(
-          color: AppColors.cremaClara,
+          color: AppColors.vanillaCream,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -202,7 +205,7 @@ class _LandingScreenState extends State<LandingScreen> {
                   'Para quien vive de la noche',
                   style: landingDisplay(
                     MediaQuery.sizeOf(context).width < 900 ? 32 : 48,
-                    AppColors.marronCarbon,
+                    AppColors.vintageBlack,
                   ),
                 ),
               ),
@@ -224,16 +227,23 @@ ButtonStyle _solid(Color background, Color foreground) =>
       backgroundColor: background,
       foregroundColor: foreground,
       minimumSize: const Size(0, 54),
-      padding: const EdgeInsets.symmetric(horizontal: 26),
-      textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+      padding: const EdgeInsets.fromLTRB(26, 0, 29, 3),
+      textStyle: const TextStyle(
+        fontFamily: AppFonts.body,
+        fontSize: 17,
+        fontWeight: FontWeight.w800,
+      ),
     );
 
 final ButtonStyle _outline = OutlinedButton.styleFrom(
-  foregroundColor: AppColors.marronProfundo,
-  side: const BorderSide(color: AppColors.marronProfundo, width: 2),
+  foregroundColor: AppColors.vintageBlack,
   minimumSize: const Size(0, 54),
-  padding: const EdgeInsets.symmetric(horizontal: 24),
-  textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+  padding: const EdgeInsets.fromLTRB(24, 0, 27, 3),
+  textStyle: const TextStyle(
+    fontFamily: AppFonts.body,
+    fontSize: 17,
+    fontWeight: FontWeight.w800,
+  ),
 );
 
 class _Header extends StatelessWidget {
@@ -275,7 +285,7 @@ class _Header extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: landingDisplay(
                         compact ? 19 : 24,
-                        AppColors.marronCarbon,
+                        AppColors.vintageBlack,
                       ),
                     ),
                   );
@@ -327,10 +337,10 @@ class _Hero extends StatelessWidget {
   static final List<Color> _caps = [
     for (var i = 0; i < 22; i++)
       i < 11
-          ? AppColors.cremaClara
+          ? AppColors.vanillaCream
           : i < 17
-              ? AppColors.azulClaro
-              : AppColors.ambarDorado,
+              ? AppColors.peachSoda
+              : AppColors.mustardYellow,
   ];
 
   @override
@@ -349,7 +359,7 @@ class _Hero extends StatelessWidget {
               wide
                   ? (size.width * 0.056).clamp(48, 84)
                   : (size.width * 0.115).clamp(34, 64),
-              AppColors.marronProfundo,
+              AppColors.vanillaCream,
             ),
           ),
         ),
@@ -362,7 +372,7 @@ class _Hero extends StatelessWidget {
             style: TextStyle(
               fontSize: 20,
               height: 1.5,
-              color: AppColors.marronProfundo,
+              color: AppColors.milkWhite,
             ),
           ),
         ),
@@ -373,7 +383,7 @@ class _Hero extends StatelessWidget {
           children: [
             if (onContact != null)
               FilledButton(
-                style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
+                style: _solid(AppColors.mustardYellow, AppColors.vintageBlack),
                 onPressed: onContact,
                 child: const Text('Pedir una demo'),
               ),
@@ -385,7 +395,7 @@ class _Hero extends StatelessWidget {
               )
             else
               FilledButton(
-                style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
+                style: _solid(AppColors.mustardYellow, AppColors.vintageBlack),
                 onPressed: onDemo,
                 child: const Text('Probar el montaje de cajas'),
               ),
@@ -403,14 +413,14 @@ class _Hero extends StatelessWidget {
           width: crateWidth,
           capacity: 24,
           caps: _caps,
-          color: AppColors.azulElectrico,
+          color: AppColors.dinerTurquoise,
         ),
       ),
     );
 
     return ClipRect(
       child: ColoredBox(
-        color: AppColors.ambarDorado,
+        color: AppColors.dinerRed,
         child: wide
             ? ConstrainedBox(
                 // Mínimo, no fijo: con letra grande la franja crece.
@@ -424,6 +434,11 @@ class _Hero extends StatelessWidget {
                       left: size.width * 0.58,
                       top: 90,
                       child: crate,
+                    ),
+                    Positioned(
+                      left: size.width * 0.62,
+                      bottom: 24,
+                      child: const RetroMascot(height: 380),
                     ),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1240),
@@ -458,14 +473,23 @@ class _Hero extends StatelessWidget {
                   SizedBox(
                     height: size.width * 0.5,
                     width: double.infinity,
-                    child: OverflowBox(
-                      alignment: Alignment.topLeft,
-                      maxWidth: double.infinity,
-                      maxHeight: double.infinity,
-                      child: Padding(
-                        padding: EdgeInsets.only(left: size.width * 0.16),
-                        child: crate,
-                      ),
+                    child: Stack(
+                      children: [
+                        OverflowBox(
+                          alignment: Alignment.topLeft,
+                          maxWidth: double.infinity,
+                          maxHeight: double.infinity,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: size.width * 0.16),
+                            child: crate,
+                          ),
+                        ),
+                        Positioned(
+                          left: 12,
+                          bottom: 0,
+                          child: RetroMascot(height: size.width * 0.46),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -491,7 +515,7 @@ class _Closing extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width < 900;
     final canContact = onContact != null;
     return LandingBand(
-      color: AppColors.ambarDorado,
+      color: AppColors.mustardYellow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -501,7 +525,7 @@ class _Closing extends StatelessWidget {
               canContact ? '¿Lo vemos en tu bar?' : 'Nos vemos en la barra',
               style: landingDisplay(
                 compact ? 38 : 68,
-                AppColors.marronProfundo,
+                AppColors.vintageBlack,
               ),
             ),
           ),
@@ -514,7 +538,7 @@ class _Closing extends StatelessWidget {
             style: const TextStyle(
               fontSize: 19,
               height: 1.5,
-              color: AppColors.marronProfundo,
+              color: AppColors.vintageBlack,
             ),
           ),
           const SizedBox(height: 32),
@@ -524,7 +548,7 @@ class _Closing extends StatelessWidget {
             children: [
               if (canContact)
                 FilledButton(
-                  style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
+                  style: _solid(AppColors.dinerRed, AppColors.milkWhite),
                   onPressed: onContact,
                   child: const Text('Pedir una demo'),
                 ),
@@ -536,7 +560,7 @@ class _Closing extends StatelessWidget {
                 )
               else
                 FilledButton(
-                  style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
+                  style: _solid(AppColors.dinerRed, AppColors.milkWhite),
                   onPressed: onLogin,
                   child: const Text('Entrar'),
                 ),

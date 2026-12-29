@@ -47,7 +47,7 @@ class AdminPlanningCard extends StatelessWidget {
             value: '${counts.published}',
             label: 'Publicados',
             icon: Icons.publish,
-            tone: AppTone.info,
+            tone: AppTone.neutral,
             dense: true,
           ),
         ),
@@ -57,7 +57,7 @@ class AdminPlanningCard extends StatelessWidget {
             value: '${counts.confirmed}',
             label: 'Confirmados',
             icon: Icons.verified_outlined,
-            tone: AppTone.success,
+            tone: AppTone.neutral,
             dense: true,
           ),
         ),
@@ -71,20 +71,42 @@ class AdminPlanningCard extends StatelessWidget {
             tone: AppTone.warning,
             dense: true,
           );
-    final actions = Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: AppSpacing.sm,
+    // Solo se destaca el paso que toca: publicar si hay borradores; generar si
+    // quedan noches sin cubrir.
+    final canGenerate = !working && data.hasEligibleUsers;
+    const generateIcon = Icon(Icons.auto_awesome, size: 18);
+    const generateLabel = Text('Generar mes');
+    final generate = counts.drafts == 0 && data.openDaysWithoutShifts > 0
+        ? FilledButton.icon(
+            onPressed: canGenerate ? onGenerate : null,
+            icon: generateIcon,
+            label: generateLabel,
+          )
+        : OutlinedButton.icon(
+            onPressed: canGenerate ? onGenerate : null,
+            icon: generateIcon,
+            label: generateLabel,
+          );
+    final actions = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        FilledButton.icon(
-          onPressed: working || !data.hasEligibleUsers ? null : onGenerate,
-          icon: const Icon(Icons.auto_awesome, size: 18),
-          label: const Text('Generar mes'),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            if (counts.drafts > 0)
+              FilledButton.icon(
+                onPressed: working ? null : onPublish,
+                icon: const Icon(Icons.publish, size: 18),
+                label: Text('Publicar mes (${counts.drafts})'),
+              ),
+            generate,
+          ],
         ),
-        OutlinedButton.icon(
-          onPressed: working || counts.drafts == 0 ? null : onPublish,
-          icon: const Icon(Icons.publish, size: 18),
-          label: const Text('Publicar mes'),
-        ),
+        if (counts.drafts == 0) ...[
+          const SizedBox(height: AppSpacing.sm),
+          const MutedText('No hay borradores pendientes de publicar'),
+        ],
       ],
     );
 

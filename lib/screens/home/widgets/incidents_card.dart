@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app_design.dart';
 import '../../../db.dart';
+import '../../../formats.dart';
 import '../../../incidents.dart';
 import '../../../widgets/app_ui.dart';
 import '../../incidents.dart';
@@ -12,20 +13,28 @@ import '../../incidents.dart';
 /// el Inicio. Cualquier usuario puede abrir el listado completo y declarar una
 /// incidencia desde el botón de acción de esa pantalla.
 class IncidentsCard extends StatefulWidget {
-  const IncidentsCard({super.key});
+  /// Carga alternativa para las pruebas.
+  final Future<List<Incident>> Function()? load;
+
+  /// Separación propia: desaparece con la tarjeta mientras no hay datos.
+  final EdgeInsets margin;
+
+  const IncidentsCard({super.key, this.load, this.margin = EdgeInsets.zero});
 
   @override
   State<IncidentsCard> createState() => _IncidentsCardState();
 }
 
 class _IncidentsCardState extends State<IncidentsCard> {
-  late Future<List<Incident>> _future = Db.i.incidents();
+  late Future<List<Incident>> _future = _load();
   late final VoidCallback _stopWatching;
+
+  Future<List<Incident>> _load() => (widget.load ?? Db.i.incidents)();
 
   void _reload() {
     if (!mounted) return;
     setState(() {
-      _future = Db.i.incidents();
+      _future = _load();
     });
   }
 
@@ -66,12 +75,13 @@ class _IncidentsCardState extends State<IncidentsCard> {
             .where((incident) => incident.status == IncidentStatus.inProgress)
             .toList(growable: false);
         final active = [...open, ...inProgress].take(3).toList(growable: false);
-        final summary = incidents.isEmpty
-            ? 'Sin incidencias registradas'
-            : '${open.length} abierta${open.length == 1 ? '' : 's'} · '
+        final summary = active.isEmpty
+            ? 'Todo en orden, sin incidencias activas'
+            : '${formatCount(open.length, 'abierta', 'abiertas')} · '
                 '${inProgress.length} en proceso';
 
         return AppSectionCard(
+          margin: widget.margin,
           icon: Icons.report_problem_outlined,
           title: 'Incidencias',
           trailing: TextButton.icon(
@@ -80,68 +90,64 @@ class _IncidentsCardState extends State<IncidentsCard> {
             label: const Text('Ver todas'),
           ),
           children: [
-            MutedText(summary),
-            const SizedBox(height: AppSpacing.sm),
-            if (active.isEmpty)
-              Text(
-                'Todo en orden. No hay incidencias activas.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              )
-            else
-              for (final incident in active)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    children: [
-                      Icon(
-                        incident.category.icon,
-                        size: 18,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              incident.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+            for (final incident in active)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Icon(
+                      incident.category.icon,
+                      size: 18,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            incident.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
                             ),
-                            Text(
-                              '${incident.floor.label} · '
-                              '${incident.category.label}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
+                          ),
+                          Text(
+                            '${incident.floor.label} · '
+                            '${incident.category.label}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      StatusPill(
-                        label: incident.status.label,
-                        tone: incident.status == IncidentStatus.open
-                            ? AppTone.warning
-                            : AppTone.info,
-                        dense: true,
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    StatusPill(
+                      label: incident.status.label,
+                      tone: incident.status == IncidentStatus.open
+                          ? AppTone.warning
+                          : AppTone.info,
+                      dense: true,
+                    ),
+                  ],
                 ),
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.tonalIcon(
-                onPressed: () => _openList(startNew: true),
-                icon: const Icon(Icons.add_alert_outlined, size: 18),
-                label: const Text('Reportar incidencia'),
               ),
+            if (active.isNotEmpty) const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.sm,
+              children: [
+                MutedText(summary),
+                OutlinedButton.icon(
+                  onPressed: () => _openList(startNew: true),
+                  icon: const Icon(Icons.add_alert_outlined, size: 18),
+                  label: const Text('Reportar'),
+                ),
+              ],
             ),
           ],
         );

@@ -9,6 +9,7 @@ import '../schedule.dart';
 import '../shifts.dart';
 import '../tasks.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/cartoon_border.dart';
 import '../widgets/user_avatar.dart';
 
 /// Pantalla de tareas del local.
@@ -616,15 +617,15 @@ class _TaskCard extends StatelessWidget {
 
     return Card(
       color: highlighted
-          ? Color.alphaBlend(
-              theme.colorScheme.primary.withValues(alpha: 0.10),
-              theme.colorScheme.surfaceContainerLow,
-            )
+          ? theme.colorScheme.surfaceContainerHigh
           : null,
       shape: highlighted
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.lg),
-              side: BorderSide(color: theme.colorScheme.primary, width: 2),
+          ? CartoonBorder(
+              side: BorderSide(
+                color: theme.colorScheme.primary,
+                width: AppCartoon.border,
+              ),
+              radius: AppRadii.lg,
             )
           : null,
       child: Padding(

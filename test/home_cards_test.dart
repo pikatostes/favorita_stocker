@@ -181,6 +181,20 @@ void main() {
     }
   });
 
+  testWidgets('la planificación destaca solo el paso que toca', (tester) async {
+    await _setViewport(tester, 800, 900);
+    await tester.pumpWidget(_app(AdminPlanningCard(
+      data: _data(),
+      working: false,
+      onGenerate: () {},
+      onPublish: () {},
+    )));
+    expect(find.widgetWithText(FilledButton, 'Generar mes'), findsOneWidget);
+    expect(find.textContaining('Publicar mes'), findsNothing);
+    expect(
+        find.text('No hay borradores pendientes de publicar'), findsOneWidget);
+  });
+
   group('QuantityStepper', () {
     testWidgets('mantiene áreas táctiles de 44 px y avisa del valor',
         (tester) async {

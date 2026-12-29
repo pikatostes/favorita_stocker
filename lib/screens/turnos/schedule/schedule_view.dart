@@ -60,8 +60,8 @@ class ScheduleView extends StatelessWidget {
     final special = data.special[key];
     final shifts = data.shiftsFor(key);
     if (shifts.isNotEmpty) {
-      // Un día con borradores pendientes se pinta en ámbar; cuando todo está
-      // publicado, en el azul principal.
+      // Un día con borradores pendientes usa el color secundario; cuando todo
+      // está publicado, el principal.
       final hasDraft = shifts.any((s) => s.status == ShiftStatus.draft);
       if (hasDraft) {
         return CalendarDayStyle(
@@ -74,8 +74,8 @@ class ScheduleView extends StatelessWidget {
     }
     if (special != null && !special.open) {
       return CalendarDayStyle(
-        fill: cs.errorContainer,
-        textColor: cs.onErrorContainer,
+        fill: cs.tertiaryContainer,
+        textColor: cs.onTertiaryContainer,
       );
     }
     if (Schedule.isOpen(day, data.special)) {
@@ -154,7 +154,7 @@ class ScheduleView extends StatelessWidget {
         ),
         item(dot(color: cs.primary), 'Publicado'),
         item(dot(border: cs.primary), 'Abre sin turnos'),
-        item(dot(color: cs.errorContainer), 'Cerrado (excepción)'),
+        item(dot(color: cs.tertiaryContainer), 'Cerrado (excepción)'),
         item(
           Icon(Icons.circle, size: wideStyle ? 7 : 6, color: cs.tertiary),
           'Excepción',
@@ -309,6 +309,9 @@ class ScheduleView extends StatelessWidget {
                       ? 'Añade usuarios con puesto en «Usuarios» para poder '
                           'generar el horario.'
                       : 'Todavía no hay usuarios con un puesto asignado.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
                 ),
               ),
             ),

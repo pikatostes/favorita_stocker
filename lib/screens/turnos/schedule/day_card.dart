@@ -106,7 +106,6 @@ class DayCard extends StatelessWidget {
                           formatLongDateIso(date),
                           style: wideStyle
                               ? theme.textTheme.titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.w700)
                               : theme.textTheme.titleMedium,
                         ),
                       ),

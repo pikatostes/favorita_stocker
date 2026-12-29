@@ -72,8 +72,7 @@ class MaintenanceListCard extends StatelessWidget {
                               : 'Todavía no hay lista montada',
                           maxLines: 2,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color:
-                                cs.onPrimaryContainer.withValues(alpha: 0.82),
+                            color: cs.onPrimaryContainer,
                           ),
                         ),
                       ],
@@ -113,7 +112,7 @@ class MaintenanceListCard extends StatelessWidget {
                     _InfoChip(
                       icon: Icons.local_drink_outlined,
                       label:
-                          '${list.totalUnits} uds · ${list.fullBoxes.values.fold<int>(0, (a, b) => a + b)} cajas',
+                          '${list.totalUnits} uds · ${formatCount(list.fullBoxes.values.fold<int>(0, (a, b) => a + b), 'caja', 'cajas')}',
                       foreground: cs.onPrimaryContainer,
                     ),
                   ],
@@ -160,13 +159,13 @@ class _InfoChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: foreground.withValues(alpha: 0.08),
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(AppRadii.pill),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: foreground.withValues(alpha: 0.85)),
+            Icon(icon, size: 14, color: foreground),
             const SizedBox(width: 5),
             Text(
               label,

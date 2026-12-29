@@ -5,6 +5,7 @@ import '../auth_controller.dart';
 import '../notifications.dart';
 import '../notifications/notice_navigation.dart';
 import '../notifications/web_notifications.dart';
+import '../schedule.dart';
 import '../shifts.dart';
 import '../widgets/app_navigation.dart';
 import '../widgets/app_ui.dart';
@@ -155,6 +156,12 @@ class _HomeScreenState extends State<HomeScreen> {
         HomeTab.start => HomeDashboard(
             onOpenTasks: () => _goTo(HomeTab.tasks),
             onOpenNotice: _openNotice,
+            onOpenShifts: (day) => _openTarget(NoticeTarget(
+              seq: ++_noticeSeq,
+              area: NoticeArea.shifts,
+              date: Schedule.fmt(day),
+            )),
+            onOpenList: () => _goTo(HomeTab.list),
           ),
         HomeTab.list => ListasScreen(
             notice: _noticeFor(NoticeArea.list),

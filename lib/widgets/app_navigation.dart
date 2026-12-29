@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_design.dart';
 import '../shifts.dart';
 import 'app_logo.dart';
+import 'retro_art.dart';
 import 'user_avatar.dart';
 
 /// Grupo al que pertenece un destino del menú principal.
@@ -41,6 +42,15 @@ AppNavigationMode appNavigationModeForWidth(double width) {
   if (width < AppBreakpoints.desktopMin) return AppNavigationMode.rail;
   return AppNavigationMode.sidebar;
 }
+
+/// Colores del menú lateral: rojo de rótulo de día y azul noche de noche.
+({Color background, Color foreground}) _signColors(ColorScheme scheme) =>
+    scheme.brightness == Brightness.light
+        ? (background: scheme.primary, foreground: scheme.onPrimary)
+        : (
+            background: scheme.surfaceContainerLow,
+            foreground: scheme.onSurface
+          );
 
 /// Armazón común de la aplicación.
 ///
@@ -91,9 +101,9 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
                 if (!bottomBar) ...[
                   _buildSidebar(context, mode),
                   VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: Theme.of(context).colorScheme.outlineVariant,
+                    width: AppCartoon.border,
+                    thickness: AppCartoon.border,
+                    color: Theme.of(context).colorScheme.shadow,
                   ),
                 ],
                 Expanded(
@@ -113,10 +123,14 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
   Widget _buildBottomBar(BuildContext context) {
     final theme = Theme.of(context);
     return DecoratedBox(
+      // Por delante: la barra es opaca y taparía el contorno.
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
         border: Border(
-          top: BorderSide(color: theme.colorScheme.outlineVariant),
+          top: BorderSide(
+            color: theme.colorScheme.shadow,
+            width: AppCartoon.border,
+          ),
         ),
       ),
       child: SafeArea(
@@ -166,7 +180,7 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
     return SizedBox(
       width: width,
       child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLowest,
+        color: _signColors(Theme.of(context).colorScheme).background,
         child: SafeArea(
           right: false,
           child: Column(
@@ -179,6 +193,7 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
                     ? () => setState(() => _expanded = !_expanded)
                     : null,
               ),
+              const CheckerStrip(),
               const SizedBox(height: AppSpacing.sm),
               Expanded(
                 child: ListView(
@@ -215,7 +230,11 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
                 ),
               ),
               if (isSidebar) ...[
-                const Divider(height: 1),
+                Divider(
+                  height: AppCartoon.borderThin,
+                  thickness: AppCartoon.borderThin,
+                  color: Theme.of(context).colorScheme.shadow,
+                ),
                 _ProfileFooter(
                   user: widget.user,
                   expanded: expanded,
@@ -233,6 +252,15 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
     );
   }
 }
+
+/// El destino activo se destaca como una etiqueta mostaza con contorno.
+ShapeBorder _itemShape(ColorScheme scheme, {required bool selected}) =>
+    RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      side: selected
+          ? BorderSide(color: scheme.shadow, width: AppCartoon.borderThin)
+          : BorderSide.none,
+    );
 
 class _SidebarHeader extends StatelessWidget {
   final bool expanded;
@@ -258,7 +286,7 @@ class _SidebarHeader extends StatelessWidget {
       child: Row(
         children: [
           if (expanded)
-            const Expanded(child: AppLogo(height: 30))
+            const Expanded(child: AppLogo(height: 44))
           else
             Expanded(
               child: Center(
@@ -269,7 +297,11 @@ class _SidebarHeader extends StatelessWidget {
                     height: 40,
                     decoration: BoxDecoration(
                       color: theme.colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(AppRadii.md),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: theme.colorScheme.shadow,
+                        width: AppCartoon.borderThin,
+                      ),
                     ),
                     child: Icon(
                       Icons.local_bar,
@@ -287,7 +319,7 @@ class _SidebarHeader extends StatelessWidget {
               icon: Icon(
                 expanded ? Icons.menu_open : Icons.menu,
                 size: 20,
-                color: theme.colorScheme.onSurfaceVariant,
+                color: _signColors(theme.colorScheme).foreground,
               ),
             ),
         ],
@@ -314,8 +346,8 @@ class _GroupLabel extends StatelessWidget {
       child: Text(
         label.toUpperCase(),
         style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w700,
+          color: _signColors(theme.colorScheme).foreground,
+          fontWeight: FontWeight.w800,
           letterSpacing: 1.1,
         ),
       ),
@@ -351,7 +383,7 @@ class _SidebarItem extends StatelessWidget {
       child: Material(
         color:
             selected ? theme.colorScheme.primaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadii.md),
+        shape: _itemShape(theme.colorScheme, selected: selected),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -367,7 +399,7 @@ class _SidebarItem extends StatelessWidget {
                   size: 21,
                   color: selected
                       ? theme.colorScheme.onPrimaryContainer
-                      : theme.colorScheme.onSurfaceVariant,
+                      : _signColors(theme.colorScheme).foreground,
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
@@ -378,19 +410,16 @@ class _SidebarItem extends StatelessWidget {
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: selected
                           ? theme.colorScheme.onPrimaryContainer
-                          : theme.colorScheme.onSurfaceVariant,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          : _signColors(theme.colorScheme).foreground,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                     ),
                   ),
                 ),
                 if (selected)
-                  Container(
-                    width: 4,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary,
-                      borderRadius: BorderRadius.circular(AppRadii.pill),
-                    ),
+                  Icon(
+                    Icons.star_rounded,
+                    size: 18,
+                    color: theme.colorScheme.onPrimaryContainer,
                   ),
               ],
             ),
@@ -423,7 +452,7 @@ class _RailItem extends StatelessWidget {
           color: selected
               ? theme.colorScheme.primaryContainer
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadii.md),
+          shape: _itemShape(theme.colorScheme, selected: selected),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -440,7 +469,7 @@ class _RailItem extends StatelessWidget {
                     size: 22,
                     color: selected
                         ? theme.colorScheme.onPrimaryContainer
-                        : theme.colorScheme.onSurfaceVariant,
+                        : _signColors(theme.colorScheme).foreground,
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -451,8 +480,8 @@ class _RailItem extends StatelessWidget {
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: selected
                           ? theme.colorScheme.onPrimaryContainer
-                          : theme.colorScheme.onSurfaceVariant,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          : _signColors(theme.colorScheme).foreground,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                     ),
                   ),
                 ],
@@ -519,7 +548,11 @@ class _ProfileFooter extends StatelessWidget {
               IconButton(
                 tooltip: 'Cerrar sesión',
                 onPressed: () => onLogout!(),
-                icon: const Icon(Icons.logout, size: 19),
+                icon: Icon(
+                  Icons.logout,
+                  size: 19,
+                  color: _signColors(theme.colorScheme).foreground,
+                ),
               ),
           ],
         ),
@@ -535,7 +568,7 @@ class _ProfileFooter extends StatelessWidget {
             color: accountSelected
                 ? theme.colorScheme.primaryContainer
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadii.md),
+            shape: _itemShape(theme.colorScheme, selected: accountSelected),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onAccount,
@@ -561,7 +594,7 @@ class _ProfileFooter extends StatelessWidget {
                             style: theme.textTheme.labelLarge?.copyWith(
                               color: accountSelected
                                   ? theme.colorScheme.onPrimaryContainer
-                                  : theme.colorScheme.onSurface,
+                                  : _signColors(theme.colorScheme).foreground,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -572,8 +605,7 @@ class _ProfileFooter extends StatelessWidget {
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: accountSelected
                                   ? theme.colorScheme.onPrimaryContainer
-                                      .withValues(alpha: 0.8)
-                                  : theme.colorScheme.onSurfaceVariant,
+                                  : _signColors(theme.colorScheme).foreground,
                             ),
                           ),
                         ],
@@ -590,7 +622,11 @@ class _ProfileFooter extends StatelessWidget {
               child: IconButton(
                 tooltip: 'Cerrar sesión',
                 onPressed: () => onLogout!(),
-                icon: const Icon(Icons.logout, size: 19),
+                icon: Icon(
+                  Icons.logout,
+                  size: 19,
+                  color: _signColors(theme.colorScheme).foreground,
+                ),
               ),
             ),
         ],

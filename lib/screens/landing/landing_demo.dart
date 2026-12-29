@@ -6,8 +6,6 @@ import '../../theme.dart';
 import 'crate_art.dart';
 import 'landing_sections.dart';
 
-const Color _colaRed = Color(0xFFC4502F);
-
 final List<({Product product, Color color})> _drinks = [
   (
     product: Product(
@@ -15,7 +13,7 @@ final List<({Product product, Color color})> _drinks = [
       name: 'Cerveza',
       box: const CrateType('Cerveza', 24, 1, 1, 2, 5),
     ),
-    color: AppColors.ambarDorado,
+    color: AppColors.mustardYellow,
   ),
   (
     product: Product(
@@ -23,7 +21,7 @@ final List<({Product product, Color color})> _drinks = [
       name: 'Refresco de cola',
       box: const CrateType('Cola', 24, 1, 0.5, 1, 6),
     ),
-    color: _colaRed,
+    color: AppColors.dinerRed,
   ),
   (
     product: Product(
@@ -31,7 +29,7 @@ final List<({Product product, Color color})> _drinks = [
       name: 'Agua',
       box: const CrateType('Agua', 20, 2, 1, 3, 5),
     ),
-    color: AppColors.azulClaro,
+    color: AppColors.dinerTurquoise,
   ),
 ];
 
@@ -81,7 +79,7 @@ class _CrateDemoState extends State<CrateDemo> {
       children: [
         Text(
           'Mueve lo que se ha gastado esta noche',
-          style: text.titleMedium?.copyWith(color: AppColors.cremaClara),
+          style: text.titleMedium?.copyWith(color: AppColors.vanillaCream),
         ),
         const SizedBox(height: 20),
         for (final drink in _drinks) ...[
@@ -90,12 +88,13 @@ class _CrateDemoState extends State<CrateDemo> {
               Expanded(
                 child: Text(
                   drink.product.name,
-                  style: text.bodyLarge?.copyWith(color: AppColors.tintaClara),
+                  style:
+                      text.bodyLarge?.copyWith(color: AppColors.vanillaCream),
                 ),
               ),
               Text(
                 '${_qty[drink.product.id]}',
-                style: landingDisplay(24, drink.color),
+                style: landingDisplay(24, AppColors.vanillaCream),
               ),
             ],
           ),
@@ -103,7 +102,7 @@ class _CrateDemoState extends State<CrateDemo> {
             data: SliderThemeData(
               trackHeight: 6,
               activeTrackColor: drink.color,
-              inactiveTrackColor: Colors.white.withValues(alpha: 0.16),
+              inactiveTrackColor: AppColors.vanillaCream,
               thumbColor: drink.color,
               overlayColor: drink.color.withValues(alpha: 0.18),
               padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
@@ -138,14 +137,14 @@ class _CrateDemoState extends State<CrateDemo> {
                 ? 'Nada que subir'
                 : '$crates ${crates == 1 ? 'caja' : 'cajas'}, '
                     '$trips ${trips == 1 ? 'viaje' : 'viajes'}',
-            style: landingDisplay(34, AppColors.cremaClara),
+            style: landingDisplay(34, AppColors.vanillaCream),
           ),
         ),
         for (final (i, trip) in plan.trips.indexed) ...[
           const SizedBox(height: 20),
           Text(
             'Viaje ${i + 1}: carro al ${trip.percent} %',
-            style: text.bodyMedium?.copyWith(color: AppColors.grisCalido),
+            style: text.bodyMedium?.copyWith(color: AppColors.vanillaCream),
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -156,7 +155,7 @@ class _CrateDemoState extends State<CrateDemo> {
                 CrateArt(
                   width: 118,
                   capacity: crate.capacity,
-                  color: AppColors.maderaTostada,
+                  color: AppColors.peachSoda,
                   caps: [
                     for (final line in crate.lines)
                       for (var n = 0; n < line.qty; n++)

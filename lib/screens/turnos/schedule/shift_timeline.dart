@@ -220,13 +220,13 @@ class ShiftTimeline extends StatelessWidget {
               padding: const EdgeInsets.all(_barPadding),
               decoration: BoxDecoration(
                 color: containsCurrentUser
-                    ? cs.tertiaryContainer.withValues(alpha: 0.75)
-                    : cs.primaryContainer.withValues(alpha: 0.55),
+                    ? cs.tertiaryContainer
+                    : cs.secondaryContainer,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: containsCurrentUser
                       ? cs.tertiary
-                      : cs.primary.withValues(alpha: 0.25),
+                      : cs.secondary,
                   width: containsCurrentUser ? 2 : 1,
                 ),
               ),
