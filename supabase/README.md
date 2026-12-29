@@ -65,6 +65,9 @@ Después, en el mismo orden por nombre de archivo:
   `measure_unit` (con factor de conversión), `purchase_order`,
   `purchase_order_line` y sus RPC. Aplícala **antes** de desplegar la versión de
   la app que incluye Pedidos: el canal de Realtime escucha estas tablas.
+- `20261229000200_purchase_order_floor.sql` — planta opcional de un pedido
+  (`purchase_order.floor`). También antes de desplegar: cambia la firma de
+  `save_purchase_order`.
 
 La cuarta crea la columna `profiles.avatar_path`, la actualiza en `user_view`,
 el bucket público `avatars` (2 MB; JPEG/PNG/WebP), sus políticas de Storage y la

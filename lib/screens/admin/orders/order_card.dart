@@ -90,6 +90,7 @@ class OrderCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text('${order.supplierLabel} · $_dates'),
+                MutedText('Para: ${order.floorLabel}'),
                 if (order.parentId != null)
                   MutedText('Lo que faltó del pedido nº ${order.parentId}'),
                 if (order.notes.trim().isNotEmpty)

@@ -113,7 +113,7 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> {
           padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
             Text(
-              widget.order.supplierLabel,
+              '${widget.order.supplierLabel} · ${widget.order.floorLabel}',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -173,7 +173,11 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _addStock,
-              title: const Text('Sumar lo recibido al stock general'),
+              title: Text(
+                widget.order.isTerrace
+                    ? 'Sumar lo recibido al stock de terraza'
+                    : 'Sumar lo recibido al stock general',
+              ),
               subtitle: const Text(
                 'Desactívalo si ya has ajustado el inventario a mano.',
               ),

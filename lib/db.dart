@@ -1148,6 +1148,7 @@ class Db {
     final id = await _orderRpc('save_purchase_order', {
       'p_id': order.id,
       'p_supplier_id': order.supplierId,
+      'p_floor': order.floor?.db,
       'p_notes': order.notes.trim(),
       'p_lines': [
         for (final line in order.lines)
@@ -1175,7 +1176,7 @@ class Db {
       });
 
   /// Finaliza la recepción de un pedido. Con [addStock] suma lo recibido al
-  /// stock general. Devuelve el id del pedido creado con lo que falta, o `null`
+  /// stock de la terraza, si es su planta, o al general. Devuelve el id del pedido creado con lo que falta, o `null`
   /// si llegó todo.
   Future<int?> finalizePurchaseOrder(
     int id,

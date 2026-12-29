@@ -6,7 +6,9 @@ import '../../../db.dart';
 import '../../../models.dart';
 import '../../../orders.dart';
 import '../../../schedule.dart';
+import '../../../shifts.dart' show Floor;
 import '../../../widgets/app_ui.dart';
+import '../../../widgets/shift_ui.dart';
 import 'order_export_button.dart';
 import 'order_settings_dialogs.dart';
 
@@ -21,18 +23,37 @@ enum ConsumptionSource {
   final String label;
 }
 
-/// Unidades consumidas por producto según [source], sumando todas las plantas.
-Future<Map<int, int>> loadConsumption(ConsumptionSource source) async {
-  if (source == ConsumptionSource.lastNight) {
-    final last = await Db.i.latestNight();
-    if (last == null) return const {};
-    return (await Db.i.nights(since: last.date))[last.date] ?? const {};
-  }
+/// Unidades consumidas por producto según [source], en [floor] o, si es `null`,
+/// en todas las plantas.
+Future<Map<int, int>> loadConsumption(
+  ConsumptionSource source,
+  Floor? floor,
+) async {
   final today = Schedule.serviceDay(DateTime.now());
-  final days = source == ConsumptionSource.week ? 6 : 29;
+  final days = switch (source) {
+    // La última noche se busca hacia atrás: el bar no abre a diario.
+    ConsumptionSource.lastNight => 89,
+    ConsumptionSource.week => 6,
+    ConsumptionSource.month => 29,
+  };
   final since = DateTime(today.year, today.month, today.day - days);
+  final nights = await Db.i.nights(since: Schedule.fmt(since), floor: floor);
+  return consumptionTotals(nights,
+      onlyLast: source == ConsumptionSource.lastNight);
+}
+
+/// Suma el consumo de [nights] (fecha ISO -> producto -> unidades), o solo el
+/// de la noche más reciente con [onlyLast].
+Map<int, int> consumptionTotals(
+  Map<String, Map<int, int>> nights, {
+  bool onlyLast = false,
+}) {
+  if (nights.isEmpty) return const {};
+  if (onlyLast) {
+    return nights[nights.keys.reduce((a, b) => a.compareTo(b) > 0 ? a : b)]!;
+  }
   final totals = <int, int>{};
-  for (final night in (await Db.i.nights(since: Schedule.fmt(since))).values) {
+  for (final night in nights.values) {
     night.forEach(
       (id, units) => totals.update(
         id,
@@ -62,7 +83,7 @@ class OrderEditorScreen extends StatefulWidget {
 
   /// Acceso a datos sustituible en pruebas.
   final Future<int> Function(PurchaseOrder order)? onSave;
-  final Future<Map<int, int>> Function(ConsumptionSource source)?
+  final Future<Map<int, int>> Function(ConsumptionSource source, Floor? floor)?
       onLoadConsumption;
 
   const OrderEditorScreen({
@@ -96,6 +117,11 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
   /// Unidades consumidas que originaron la cantidad propuesta. Permite
   /// recalcularla al cambiar de unidad mientras no se edite a mano.
   final Map<int, int> _consumed = {};
+
+  late Floor? _floor = widget.order?.floor;
+
+  /// Último consumo cargado, para repetirlo si cambia la planta.
+  ConsumptionSource? _source;
 
   bool _onlyAdded = false;
   bool _working = false;
@@ -155,6 +181,20 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
         }
       });
 
+  /// Cambia la planta. Las cantidades propuestas por consumo eran de la planta
+  /// anterior: se vuelven a calcular; las escritas a mano se conservan.
+  void _setFloor(Floor? floor) {
+    if (floor == _floor) return;
+    final source = _source;
+    setState(() {
+      _dirty = true;
+      _floor = floor;
+      _consumed.keys.forEach(_quantities.remove);
+      _consumed.clear();
+    });
+    if (source != null) _loadConsumption(source, keepManual: true);
+  }
+
   PurchaseOrder _build() => PurchaseOrder(
         id: widget.order?.id,
         supplierId: _supplierId,
@@ -163,6 +203,7 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
                 .firstOrNull
                 ?.name ??
             '',
+        floor: _floor,
         notes: _notes.text,
         parentId: widget.order?.parentId,
         createdAt: widget.order?.createdAt ?? DateTime.now(),
@@ -180,10 +221,19 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
         ],
       );
 
-  Future<void> _loadConsumption(ConsumptionSource source) async {
-    setState(() => _working = true);
+  Future<void> _loadConsumption(
+    ConsumptionSource source, {
+    bool keepManual = false,
+  }) async {
+    setState(() {
+      _working = true;
+      _source = source;
+    });
     try {
-      final units = await (widget.onLoadConsumption ?? loadConsumption)(source);
+      final units = await (widget.onLoadConsumption ?? loadConsumption)(
+        source,
+        _floor,
+      );
       if (!mounted) return;
       var count = 0;
       setState(() {
@@ -192,6 +242,7 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
           final consumed = units[id] ?? 0;
           final measure = _measures[id];
           if (consumed <= 0 || measure == null) continue;
+          if (keepManual && _quantities.containsKey(id)) continue;
           _consumed[id] = consumed;
           _quantities[id] = measure.quantityFor(consumed);
           count++;
@@ -313,6 +364,27 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
+          const MutedText('Para'),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final floor in [null, ...Floor.values])
+                ChoiceChip(
+                  key: ValueKey('order-floor-${floor?.db ?? 'todas'}'),
+                  avatar: Icon(
+                    floor == null ? Icons.home_work_outlined : floorIcon(floor),
+                    size: 17,
+                  ),
+                  showCheckmark: false,
+                  label: Text(orderFloorLabel(floor)),
+                  selected: floor == _floor,
+                  onSelected: _working ? null : (_) => _setFloor(floor),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _notes,
             minLines: 1,
@@ -410,6 +482,7 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
               return _ProductRow(
                 key: ValueKey('order-product-$id'),
                 product: product,
+                terrace: _floor == Floor.terraza,
                 measures: widget.measures,
                 measure: _measures[id],
                 quantity: _quantities[id] ?? 0,
@@ -450,6 +523,9 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
 /// Producto del catálogo con su unidad de medida y la cantidad que se pide.
 class _ProductRow extends StatelessWidget {
   final Product product;
+
+  /// Muestra el stock de la terraza en lugar del general.
+  final bool terrace;
   final List<MeasureUnit> measures;
   final MeasureUnit? measure;
   final int quantity;
@@ -460,6 +536,7 @@ class _ProductRow extends StatelessWidget {
   const _ProductRow({
     super.key,
     required this.product,
+    required this.terrace,
     required this.measures,
     required this.measure,
     required this.quantity,
@@ -473,7 +550,8 @@ class _ProductRow extends StatelessWidget {
     final theme = Theme.of(context);
     final factor = measure?.factor ?? 1;
     final details = [
-      'Stock: ${product.unitInStock} uds',
+      '${terrace ? 'Stock terraza' : 'Stock'}: '
+          '${product.stockForFloor(terrace: terrace)} uds',
       if (consumed != null) 'Consumido: $consumed uds',
       if (quantity > 0 && factor > 1) 'Pides ${quantity * factor} uds',
     ];

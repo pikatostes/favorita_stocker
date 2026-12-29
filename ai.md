@@ -293,7 +293,8 @@ tabla puente N:M `task_assignment`.
   conversión: unidades de inventario que contiene cada unidad de medida. Las
   líneas copian nombre del producto, unidad y factor, así que editar o borrar
   una unidad no cambia los pedidos hechos. Estados: `pendiente`, `confirmado`,
-  `recibido`; `parent_id` enlaza el pedido creado con lo que faltó.
+  `recibido`; `parent_id` enlaza el pedido creado con lo que faltó. `floor`
+  (migración 0030) es la planta del pedido; `null` = todo el local.
 - El alta de un usuario en `auth.users` crea su fila en `profiles` con el
   trigger `handle_new_user`.
 
@@ -353,8 +354,8 @@ tabla puente N:M `task_assignment`.
 - `save_purchase_order`, `confirm_purchase_order`, `delete_purchase_order`,
   `set_purchase_order_received` y `finalize_purchase_order`: pedidos. Guardar
   solo vale en `pendiente` y recibir solo en `confirmado`; un pedido recibido no
-  se borra. `finalize_purchase_order` suma lo recibido a `unit_in_stock` si
-  `p_add_stock`, crea en la misma transacción un pedido `pendiente` con las
+  se borra. `finalize_purchase_order` suma lo recibido a `unit_in_stock` (o a
+  `unit_in_terrace_stock` si el pedido es de la terraza) si `p_add_stock`, crea en la misma transacción un pedido `pendiente` con las
   líneas sin marcar y devuelve su id (`null` si llegó todo).
 - `update_own_profile`, `mark_password_changed`, `set_own_avatar`: perfil
   propio. `set_own_avatar` valida que la ruta empiece por `auth.uid()`.
@@ -563,7 +564,8 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   estado. El editor (`order_editor_screen.dart`) muestra todo el catálogo; en
   cada producto se elige la unidad de medida y luego la cantidad, y «Añadir lo
   consumido» propone cantidades (redondeadas hacia arriba) desde la última
-  noche, 7 o 30 días. Se puede exportar a PDF o PNG sin guardar. «Recibir
+  noche, 7 o 30 días. El pedido puede ser para una planta: el consumo se filtra
+  por ella y, en terraza, se muestra y se suma su stock propio. Se puede exportar a PDF o PNG sin guardar. «Recibir
   pedido» (`receive_order_screen.dart`) guarda cada marca al momento y, al
   finalizar, lo no marcado pasa a un pedido nuevo por confirmar. El PDF usa las
   fuentes estándar (solo Latin-1): pasa los textos por `pdfSafeText`.

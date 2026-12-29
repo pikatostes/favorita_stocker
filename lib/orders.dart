@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'shifts.dart' show Floor;
 
 /// Proveedor al que se hacen los pedidos.
 class Supplier {
@@ -126,11 +127,17 @@ class OrderLine {
   String get quantityLabel => '$quantity × $measureName';
 }
 
+/// Nombre de la planta de un pedido; sin planta es para todo el local.
+String orderFloorLabel(Floor? floor) => floor?.label ?? 'Todo el local';
+
 /// Pedido a un proveedor (o sin proveedor, si solo se quiere exportar).
 class PurchaseOrder {
   final int? id;
   final int? supplierId;
   final String supplierName;
+
+  /// Planta para la que se pide; `null` si es para todo el local.
+  final Floor? floor;
   final OrderStatus status;
   final String notes;
 
@@ -145,6 +152,7 @@ class PurchaseOrder {
     this.id,
     this.supplierId,
     this.supplierName = '',
+    this.floor,
     this.status = OrderStatus.pending,
     this.notes = '',
     this.parentId,
@@ -162,6 +170,8 @@ class PurchaseOrder {
       id: row['id'] as int?,
       supplierId: row['supplier_id'] as int?,
       supplierName: (row['supplier_name'] as String?) ?? '',
+      floor:
+          row['floor'] == null ? null : Floor.fromDb(row['floor'] as String?),
       status: OrderStatus.fromDb(row['status'] as String?),
       notes: (row['notes'] as String?) ?? '',
       parentId: row['parent_id'] as int?,
@@ -181,6 +191,11 @@ class PurchaseOrder {
 
   String get supplierLabel =>
       supplierName.trim().isEmpty ? 'Sin proveedor' : supplierName.trim();
+
+  String get floorLabel => orderFloorLabel(floor);
+
+  /// Lo recibido va al stock propio de la terraza y no al general.
+  bool get isTerrace => floor == Floor.terraza;
 
   /// Productos que no llegaron en un pedido ya recibido.
   int get missing => lines.where((line) => !line.received).length;

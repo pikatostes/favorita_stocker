@@ -5,6 +5,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:stock_bar/export/order_export.dart';
 import 'package:stock_bar/models.dart';
 import 'package:stock_bar/orders.dart';
+import 'package:stock_bar/screens/admin/orders/order_editor_screen.dart';
+import 'package:stock_bar/shifts.dart';
 
 const _unit = MeasureUnit(id: 1, name: 'Unidad', factor: 1);
 const _bottle = MeasureUnit(id: 2, name: 'Botella 0,7 L', factor: 1);
@@ -101,6 +103,29 @@ void main() {
     expect(order.missing, 1);
     // Una unidad borrada no se recuerda.
     expect(lastUsedMeasures([order]), {8: 3});
+  });
+
+  test('la planta es opcional', () {
+    PurchaseOrder read(String? floor) => PurchaseOrder.fromRow({
+          'id': 1,
+          'floor': floor,
+          'created_at': '2026-12-09T10:00:00Z',
+        });
+    expect(read(null).floor, isNull);
+    expect(read(null).floorLabel, 'Todo el local');
+    expect(read('terraza').floor, Floor.terraza);
+    expect(read('terraza').isTerrace, isTrue);
+    expect(read('karaoke').isTerrace, isFalse);
+  });
+
+  test('consumo de la última noche o de todo el periodo', () {
+    const nights = {
+      '2026-12-05': {1: 10, 2: 4},
+      '2026-12-04': {1: 5},
+    };
+    expect(consumptionTotals(nights), {1: 15, 2: 4});
+    expect(consumptionTotals(nights, onlyLast: true), {1: 10, 2: 4});
+    expect(consumptionTotals(const {}, onlyLast: true), isEmpty);
   });
 
   test('nombre del archivo exportado', () {

@@ -7,14 +7,16 @@ import 'package:stock_bar/screens/admin/orders/order_card.dart';
 import 'package:stock_bar/screens/admin/orders/order_editor_screen.dart';
 import 'package:stock_bar/screens/admin/orders/order_settings_dialogs.dart';
 import 'package:stock_bar/screens/admin/orders/receive_order_screen.dart';
+import 'package:stock_bar/shifts.dart';
 
 const _measures = [
   MeasureUnit(id: 1, name: 'Unidad', factor: 1),
   MeasureUnit(id: 3, name: 'Caja de 24', factor: 24),
 ];
 
-PurchaseOrder _order(OrderStatus status) => PurchaseOrder(
+PurchaseOrder _order(OrderStatus status, {Floor? floor}) => PurchaseOrder(
       id: 12,
+      floor: floor,
       supplierName: 'Muñoz',
       status: status,
       createdAt: DateTime(2026, 12, 9),
@@ -82,7 +84,7 @@ void main() {
     Widget editor({PurchaseOrder? order}) => OrderEditorScreen(
           order: order,
           products: [
-            Product(id: 1, name: 'Cruzcampo'),
+            Product(id: 1, name: 'Cruzcampo', unitInTerraceStock: 7),
             Product(id: 2, name: 'Sol'),
           ],
           suppliers: const [Supplier(id: 9, name: 'Muñoz')],
@@ -91,7 +93,8 @@ void main() {
             saved.add(order);
             return 12;
           },
-          onLoadConsumption: (_) async => {1: 30, 99: 5},
+          onLoadConsumption: (_, floor) async =>
+              floor == Floor.terraza ? {1: 60, 2: 24} : {1: 30, 99: 5},
         );
 
     setUp(() => saved = []);
@@ -152,6 +155,31 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('save-order')));
       await tester.pumpAndSettle();
       expect(saved.single.lines.single.quantity, 30);
+    });
+
+    testWidgets('cambiar de planta recalcula el consumo y respeta lo manual', (
+      tester,
+    ) async {
+      await _open(tester, editor());
+      await tester.tap(find.byTooltip('Añadir Sol'));
+      await tester.pump();
+      await tester.tap(find.text('Añadir lo consumido'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Última noche'));
+      await tester.pumpAndSettle();
+      final terrace = find.byKey(const ValueKey('order-floor-terraza'));
+      await tester.ensureVisible(terrace);
+      await tester.tap(terrace);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Stock terraza: 7 uds'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('save-order')));
+      await tester.pumpAndSettle();
+
+      expect(saved.single.floor, Floor.terraza);
+      expect(
+        saved.single.lines.map((l) => (l.productId, l.quantity)),
+        [(1, 3), (2, 1)],
+      );
     });
 
     testWidgets('pide confirmación al salir con cambios', (tester) async {
@@ -233,6 +261,22 @@ void main() {
       expect(find.text('Marcar como finalizado'), findsOneWidget);
       expect(results, isEmpty);
     });
+  });
+
+  testWidgets('un pedido de terraza se suma al stock de terraza', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      ReceiveOrderScreen(
+        order: _order(OrderStatus.confirmed, floor: Floor.terraza),
+      ),
+    );
+    expect(find.text('Muñoz · Terraza'), findsOneWidget);
+    expect(
+      find.text('Sumar lo recibido al stock de terraza'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('cada estado ofrece solo sus acciones', (tester) async {

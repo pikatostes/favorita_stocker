@@ -96,6 +96,7 @@ Future<Uint8List> _buildPdf(PurchaseOrder order) {
         ),
         pw.SizedBox(height: 8),
         pw.Text(pdfSafeText('Proveedor: ${order.supplierLabel}')),
+        pw.Text(pdfSafeText('Para: ${order.floorLabel}')),
         pw.Text(pdfSafeText('Fecha: ${_dateLabel(order)}')),
         pw.SizedBox(height: 16),
         pw.TableHelper.fromTextArray(
@@ -179,6 +180,7 @@ Future<Uint8List> _buildPng(PurchaseOrder order) async {
     text('La Favorita', color: muted),
     text(order.title, size: 32, bold: true),
     text('Proveedor: ${order.supplierLabel}'),
+    text('Para: ${order.floorLabel}'),
     text('Fecha: ${_dateLabel(order)}'),
   ];
   final rows = [
