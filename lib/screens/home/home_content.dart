@@ -5,9 +5,7 @@ import '../../data/home_data.dart';
 import '../../notifications.dart';
 import '../../shifts.dart';
 import '../../widgets/app_ui.dart';
-import 'widgets/admin_planning_card.dart';
-import 'widgets/admin_tonight_card.dart';
-import 'widgets/consumption_card.dart';
+import 'admin_home_grid.dart';
 import 'widgets/employee_tonight_card.dart';
 import 'widgets/home_header.dart';
 import 'widgets/incidents_card.dart';
@@ -42,6 +40,8 @@ class HomeContent extends StatelessWidget {
     this.onOpenTasks,
     this.onOpenNotice,
   });
+
+  bool get _isAdmin => user?.role == UserRole.admin;
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +84,8 @@ class HomeContent extends StatelessWidget {
             ),
             // En pantallas pequeñas las incidencias van aparte para que su
             // estado solo se monte al entrar en pantalla.
-            if (!integrateIncidents)
+            // La cuadrícula del administrador ya las incluye.
+            if (!integrateIncidents && !_isAdmin)
               AppContentFrame(
                 maxWidth: maxWidth,
                 padding: padding.copyWith(top: 0),
@@ -96,37 +97,21 @@ class HomeContent extends StatelessWidget {
     );
   }
 
-  /// Tarjetas principales del rol: admin ve planificación; el resto, su día.
+  /// Tarjetas principales del rol: admin ve su cuadrícula; el resto, su día.
   Widget _roleCards({
     required bool wide,
     required bool integrateIncidents,
   }) {
-    const incidents = IncidentsCard();
-    if (user?.role == UserRole.admin) {
-      final tonight = AdminTonightCard(data: data);
-      final planning = AdminPlanningCard(
+    if (_isAdmin) {
+      return AdminHomeGrid(
         data: data,
         working: working,
         onGenerate: onGenerate,
         onPublish: onPublish,
       );
-      final consumption = ConsumptionCard(refreshToken: data);
-      if (!wide) {
-        return _StackedCards(children: [tonight, planning, consumption]);
-      }
-      return _StackedCards(
-        children: [
-          _HomeColumns(
-            left: integrateIncidents
-                ? _StackedCards(children: [tonight, incidents])
-                : tonight,
-            right: planning,
-          ),
-          consumption,
-        ],
-      );
     }
 
+    const incidents = IncidentsCard();
     final myDay = MyDayCard(data: data, user: user);
     final tonight = EmployeeTonightCard(data: data);
     if (!wide) return _StackedCards(children: [myDay, tonight]);

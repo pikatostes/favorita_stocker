@@ -23,6 +23,11 @@ abstract final class AppBreakpoints {
   /// A partir de este ancho de contenido el dashboard usa dos columnas.
   static const double twoColumnContent = 900;
 
+  /// Anchos útiles (sin menú ni márgenes) a partir de los que la cuadrícula
+  /// de Inicio del administrador pasa a formato medio y grande.
+  static const double dashboardMedium = 600;
+  static const double dashboardLarge = 1040;
+
   /// Ancho máximo del contenido para no estirar tarjetas en monitores grandes.
   static const double contentMaxWidth = 1240;
 

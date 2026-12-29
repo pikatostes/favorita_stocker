@@ -42,6 +42,11 @@ class ConsumptionCard extends StatefulWidget {
 class _ConsumptionCardState extends State<ConsumptionCard> {
   static const _defaultProducts = 3;
 
+  /// Anchos de la tarjeta a partir de los que las métricas van en rejilla y en
+  /// un panel lateral.
+  static const _gridMetricsWidth = 540.0;
+  static const _sideMetricsWidth = 820.0;
+
   ConsumptionPreset? _preset = ConsumptionPreset.quarter;
   late ConsumptionRange _range =
       ConsumptionRange.preset(ConsumptionPreset.quarter, _now);
@@ -171,22 +176,38 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) =>
+            _card(roomy: constraints.maxWidth >= _gridMetricsWidth),
+      );
+
+  /// Con espacio ([roomy]) el selector de productos va en la cabecera y no
+  /// ocupa una fila propia.
+  Widget _card({required bool roomy}) {
     final stats = _stats;
     return AppSectionCard(
       icon: Icons.show_chart,
       title: 'Consumo por producto',
       trailing: stats == null
           ? null
-          : IconButton(
-              tooltip: _asTable ? 'Ver gráfica' : 'Ver tabla',
-              onPressed: () => setState(() => _asTable = !_asTable),
-              icon: Icon(
-                _asTable ? Icons.show_chart : Icons.table_rows_outlined,
-              ),
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (roomy) ...[
+                  _productsButton(),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                IconButton(
+                  tooltip: _asTable ? 'Ver gráfica' : 'Ver tabla',
+                  onPressed: () => setState(() => _asTable = !_asTable),
+                  icon: Icon(
+                    _asTable ? Icons.show_chart : Icons.table_rows_outlined,
+                  ),
+                ),
+              ],
             ),
       children: [
-        _filters(),
+        _filters(withProducts: !roomy),
         const SizedBox(height: AppSpacing.md),
         if (_error != null)
           AlertBanner(
@@ -215,7 +236,13 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
     );
   }
 
-  Widget _filters() => Wrap(
+  Widget _productsButton() => OutlinedButton.icon(
+        onPressed: _products.isEmpty ? null : _pickProducts,
+        icon: const Icon(Icons.tune, size: 18),
+        label: const Text('Elegir productos'),
+      );
+
+  Widget _filters({required bool withProducts}) => Wrap(
         spacing: AppSpacing.sm,
         runSpacing: AppSpacing.sm,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -232,11 +259,7 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
             selected: _preset == null,
             onSelected: (_) => _pickRange(),
           ),
-          OutlinedButton.icon(
-            onPressed: _products.isEmpty ? null : _pickProducts,
-            icon: const Icon(Icons.tune, size: 18),
-            label: const Text('Elegir productos'),
-          ),
+          if (withProducts) _productsButton(),
         ],
       );
 
@@ -247,14 +270,6 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
     final selected = [
       for (final entry in (_slots ?? const <int, int>{}).entries)
         (id: entry.key, slot: entry.value, name: byId[entry.key]?.name ?? ''),
-    ];
-    final series = [
-      for (final item in selected)
-        ConsumptionSeries(
-          slot: item.slot,
-          name: item.name,
-          values: stats.valuesOf(item.id),
-        ),
     ];
 
     return Column(
@@ -270,23 +285,92 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
           const _Message('No hay listas guardadas en este periodo.')
         else if (selected.isEmpty)
           const _Message('Elige uno o varios productos para ver su consumo.')
-        else if (_asTable)
-          _ValuesTable(stats: stats, series: series)
         else
-          ConsumptionChart(
+          LayoutBuilder(
+            builder: (context, constraints) =>
+                _results(stats, selected, constraints.maxWidth),
+          ),
+      ],
+    );
+  }
+
+  /// Gráfica y métricas según el ancho de la tarjeta: apiladas en estrecho,
+  /// métricas en rejilla debajo en medio y en un panel lateral en ancho.
+  Widget _results(
+    ConsumptionStats stats,
+    List<({int id, int slot, String name})> selected,
+    double width,
+  ) {
+    final compact = width < _gridMetricsWidth;
+    final side = width >= _sideMetricsWidth;
+    final height = compact ? 220.0 : (side ? 380.0 : 300.0);
+    final series = [
+      for (final item in selected)
+        ConsumptionSeries(
+          slot: item.slot,
+          name: item.name,
+          values: stats.valuesOf(item.id),
+        ),
+    ];
+    final plot = _asTable
+        ? _ValuesTable(stats: stats, series: series, maxHeight: height)
+        : ConsumptionChart(
             buckets: stats.buckets,
-            bucket: range.bucket,
+            bucket: stats.range.bucket,
             series: series,
-          ),
-        for (final item in selected) ...[
-          const SizedBox(height: AppSpacing.sm),
-          _SummaryRow(
-            slot: item.slot,
-            name: item.name,
-            summary: stats.summaryOf(item.id),
-            onRemove: () => setState(() => _slots!.remove(item.id)),
-          ),
+            height: height,
+          );
+    final metrics = [
+      for (final item in selected)
+        _ProductMetrics(
+          slot: item.slot,
+          name: item.name,
+          summary: stats.summaryOf(item.id),
+          stacked: !compact,
+          onRemove: () => setState(() => _slots!.remove(item.id)),
+        ),
+    ];
+    final metricsColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < metrics.length; i++) ...[
+          if (i > 0) const SizedBox(height: AppSpacing.sm),
+          metrics[i],
         ],
+      ],
+    );
+
+    if (side) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: plot),
+          const SizedBox(width: AppSpacing.xl),
+          SizedBox(width: 250, child: metricsColumn),
+        ],
+      );
+    }
+    const columns = 3;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        plot,
+        const SizedBox(height: AppSpacing.md),
+        if (compact)
+          metricsColumn
+        else
+          Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.md,
+            children: [
+              for (final metric in metrics)
+                SizedBox(
+                  width: ((width - AppSpacing.md * (columns - 1)) / columns)
+                      .floorToDouble(),
+                  child: metric,
+                ),
+            ],
+          ),
       ],
     );
   }
@@ -304,17 +388,20 @@ class _Message extends StatelessWidget {
       );
 }
 
-/// Leyenda y métricas de un producto.
-class _SummaryRow extends StatelessWidget {
+/// Leyenda y métricas de un producto. En [stacked] el total va bajo el nombre,
+/// para que quepa en columnas estrechas.
+class _ProductMetrics extends StatelessWidget {
   final int slot;
   final String name;
   final ConsumptionSummary summary;
+  final bool stacked;
   final VoidCallback onRemove;
 
-  const _SummaryRow({
+  const _ProductMetrics({
     required this.slot,
     required this.name,
     required this.summary,
+    required this.stacked,
     required this.onRemove,
   });
 
@@ -323,37 +410,48 @@ class _SummaryRow extends StatelessWidget {
     final theme = Theme.of(context);
     final number = NumberFormat.decimalPattern('es');
     final average = NumberFormat('#,##0.#', 'es').format(summary.perNight);
+    final best = number.format(summary.bestNight);
+    final title = Text(
+      name,
+      maxLines: stacked ? 1 : null,
+      overflow: stacked ? TextOverflow.ellipsis : null,
+      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+    );
+    final total = Text(
+      '${number.format(summary.total)} uds',
+      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+    );
+    final remove = IconButton(
+      tooltip: 'Quitar $name',
+      onPressed: onRemove,
+      icon: const Icon(Icons.close, size: 18),
+    );
+
     return Row(
+      crossAxisAlignment:
+          stacked ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       children: [
-        ConsumptionMarker(slot: slot),
+        Padding(
+          padding: EdgeInsets.only(top: stacked ? 5 : 0),
+          child: ConsumptionMarker(slot: slot),
+        ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                name,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
+              title,
+              if (stacked) total,
               MutedText(
-                'Media $average/noche · '
-                'Máximo ${number.format(summary.bestNight)} en una noche',
+                stacked
+                    ? 'Media $average/noche\nMáximo $best'
+                    : 'Media $average/noche · Máximo $best en una noche',
               ),
             ],
           ),
         ),
-        const SizedBox(width: AppSpacing.sm),
-        Text(
-          '${number.format(summary.total)} uds',
-          style: theme.textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        IconButton(
-          tooltip: 'Quitar $name',
-          onPressed: onRemove,
-          icon: const Icon(Icons.close, size: 18),
-        ),
+        if (!stacked) ...[const SizedBox(width: AppSpacing.sm), total],
+        remove,
       ],
     );
   }
@@ -364,12 +462,17 @@ class _SummaryRow extends StatelessWidget {
 class _ValuesTable extends StatelessWidget {
   final ConsumptionStats stats;
   final List<ConsumptionSeries> series;
+  final double maxHeight;
 
-  const _ValuesTable({required this.stats, required this.series});
+  const _ValuesTable({
+    required this.stats,
+    required this.series,
+    required this.maxHeight,
+  });
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 320),
+        constraints: BoxConstraints(maxHeight: maxHeight),
         child: SingleChildScrollView(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,

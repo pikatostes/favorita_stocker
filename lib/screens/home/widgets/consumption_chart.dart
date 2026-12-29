@@ -130,12 +130,14 @@ class ConsumptionChart extends StatefulWidget {
   final List<DateTime> buckets;
   final ConsumptionBucket bucket;
   final List<ConsumptionSeries> series;
+  final double height;
 
   const ConsumptionChart({
     super.key,
     required this.buckets,
     required this.bucket,
     required this.series,
+    this.height = 220,
   });
 
   @override
@@ -143,7 +145,6 @@ class ConsumptionChart extends StatefulWidget {
 }
 
 class _ConsumptionChartState extends State<ConsumptionChart> {
-  static const _height = 220.0;
   static const _tooltipWidth = 190.0;
 
   int? _active;
@@ -174,7 +175,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final layout = _ChartLayout(
-          size: Size(constraints.maxWidth, _height),
+          size: Size(constraints.maxWidth, widget.height),
           count: widget.buckets.length,
           maxValue:
               widget.series.expand((series) => series.values).fold(0, math.max),
@@ -195,7 +196,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
               onHorizontalDragUpdate: (details) =>
                   _select(details.localPosition.dx, layout),
               child: SizedBox(
-                height: _height,
+                height: widget.height,
                 child: Stack(
                   children: [
                     Positioned.fill(
@@ -430,20 +431,28 @@ class _ChartPainter extends CustomPainter {
     }
   }
 
-  /// Fechas del eje: solo las que caben sin pisarse.
+  /// Fechas del eje, a intervalos regulares y sin pisarse.
   void _paintDates(Canvas canvas) {
     final format = bucket == ConsumptionBucket.month
         ? DateFormat('MMM yy', 'es')
         : DateFormat('d MMM', 'es');
+    final labels = [for (final date in buckets) _text(format.format(date))];
+    final widest = labels.fold(0.0, (w, label) => math.max(w, label.width));
+    final stride = buckets.length <= 1
+        ? 1
+        : math.max(
+            1,
+            ((widest + 8) * (buckets.length - 1) / layout.plot.width).ceil(),
+          );
     var nextFree = double.negativeInfinity;
-    for (var i = 0; i < buckets.length; i++) {
-      final label = _text(format.format(buckets[i]));
+    for (var i = 0; i < buckets.length; i += stride) {
+      final label = labels[i];
       final left = (layout.x(i) - label.width / 2)
           .clamp(0.0, math.max(0.0, layout.size.width - label.width))
           .toDouble();
       if (left < nextFree) continue;
       label.paint(canvas, Offset(left, layout.plot.bottom + 6));
-      nextFree = left + label.width + 14;
+      nextFree = left + label.width + 4;
     }
   }
 

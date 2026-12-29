@@ -90,12 +90,14 @@ lib/
     home/
       home_tabs.dart     HomeTab, visibleHomeTabs y modo de navegación por ancho.
       home_dashboard.dart Estado de Inicio: carga, refresco y acciones de planificación.
+      admin_home_grid.dart Cuadrícula del administrador por prioridad (estrecho, medio y grande).
       home_content.dart  Composición responsive de tarjetas según rol y ancho.
       widgets/
         home_header.dart           Cabecera: saludo, estado del bar y calendario.
         maintenance_list_card.dart Aviso de lista para el puesto de mantenimiento.
         admin_tonight_card.dart    Turnos de la noche (admin).
-        admin_planning_card.dart   Estado del mes, avisos y previsión (admin).
+        admin_planning_card.dart   Estado del mes, avisos y acciones (admin).
+        admin_forecast_card.dart   Previsión de la próxima noche (admin).
         consumption_card.dart      Métricas de consumo por producto y periodo (admin).
         consumption_chart.dart     Gráfica de líneas propia (CustomPainter), colores y marcadores.
         consumption_product_dialog.dart Selector de productos a comparar.
@@ -559,7 +561,9 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   (`data/home_data.dart`) con los valores derivados (`shiftCounts`,
   `planningWarnings`, `publishedFocusShifts`…). El administrador ve turnos y personal
   de la noche, estado del mes, previsión y avisos, con acciones para
-  generar/publicar. El empleado ve su próximo turno, sus horas, el equipo de la
+  generar/publicar. `AdminHomeGrid` coloca sus tarjetas por prioridad
+  (consumo, noche, previsión, planificación, incidencias) según el ancho útil
+  (`AppBreakpoints.dashboardMedium`/`dashboardLarge`). El empleado ve su próximo turno, sus horas, el equipo de la
   noche y avisos; los turnos en borrador no se muestran. Quien tiene el puesto
   de mantenimiento (`AppUser.isMaintenance`) ve además, destacada al principio,
   una tarjeta con la última lista guardada (`Db.latestNight()`): indica la
@@ -764,6 +768,7 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `home_cards_test.dart` | Tarjetas de Inicio, `QuantityStepper` (áreas táctiles y bloqueo del incremento sin stock). |
 | `consumption_stats_test.dart` | Periodos, agrupación por noche/semana/mes y métricas de consumo. |
 | `consumption_card_test.dart` | Widget: selección y comparación de productos, periodo, tabla y reintento. |
+| `admin_home_grid_test.dart` | Widget: posición y tamaño de las tarjetas del admin por ancho, y selección conservada al redimensionar. |
 | `home_data_test.dart` | `NightListSummary.fromConsumption` y contadores `HomeData.shiftCounts`. |
 | `home_tabs_test.dart` | Pestañas visibles de Inicio según el rol. |
 | `turnos_tabs_test.dart` | Pestañas internas de Turnos y acceso a Puestos. |
