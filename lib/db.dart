@@ -665,7 +665,13 @@ class Db {
     _changed(const {'night'});
   }
 
+  /// Filas por petición. Supabase corta cada respuesta en `max_rows` (1000).
+  static const int _pageSize = 1000;
+
   /// Filas crudas de consumo, opcionalmente filtradas por fecha y planta.
+  ///
+  /// Se leen por páginas: sin ellas, un histórico largo llegaría incompleto y
+  /// sin ningún error.
   Future<List<Map<String, dynamic>>> _consumptionRows({
     String? since,
     Floor? floor,
@@ -679,7 +685,14 @@ class Db {
     if (floor != null) {
       query = query.eq('night.floor', floor.db);
     }
-    return await query;
+    final out = <Map<String, dynamic>>[];
+    while (true) {
+      final page = await query
+          .order('id', ascending: true)
+          .range(out.length, out.length + _pageSize - 1);
+      out.addAll(page);
+      if (page.length < _pageSize) return out;
+    }
   }
 
   /// date -> (productId -> cantidad), sumando todas las plantas.

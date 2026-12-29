@@ -7,6 +7,7 @@ import '../../shifts.dart';
 import '../../widgets/app_ui.dart';
 import 'widgets/admin_planning_card.dart';
 import 'widgets/admin_tonight_card.dart';
+import 'widgets/consumption_card.dart';
 import 'widgets/employee_tonight_card.dart';
 import 'widgets/home_header.dart';
 import 'widgets/incidents_card.dart';
@@ -109,12 +110,20 @@ class HomeContent extends StatelessWidget {
         onGenerate: onGenerate,
         onPublish: onPublish,
       );
-      if (!wide) return _StackedCards(children: [tonight, planning]);
-      return _HomeColumns(
-        left: integrateIncidents
-            ? _StackedCards(children: [tonight, incidents])
-            : tonight,
-        right: planning,
+      final consumption = ConsumptionCard(refreshToken: data);
+      if (!wide) {
+        return _StackedCards(children: [tonight, planning, consumption]);
+      }
+      return _StackedCards(
+        children: [
+          _HomeColumns(
+            left: integrateIncidents
+                ? _StackedCards(children: [tonight, incidents])
+                : tonight,
+            right: planning,
+          ),
+          consumption,
+        ],
       );
     }
 

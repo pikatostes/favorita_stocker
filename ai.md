@@ -80,6 +80,7 @@ lib/
     product_repository.dart Acceso a productos y cálculo del plan (PlanData).
     home_data.dart       Modelos de lectura de Inicio: HomeData y NightListSummary.
     home_repository.dart Carga en paralelo de los datos del panel de Inicio.
+    consumption_stats.dart Periodos, agrupación y métricas del consumo (lógica pura).
     read_cache.dart      Caché de lecturas con invalidación por tabla.
     schedule_data.dart   ScheduleData: turnos del mes agrupados por fecha (byDate).
     schedule_repository.dart Carga en paralelo de turnos, usuarios y excepciones.
@@ -95,6 +96,9 @@ lib/
         maintenance_list_card.dart Aviso de lista para el puesto de mantenimiento.
         admin_tonight_card.dart    Turnos de la noche (admin).
         admin_planning_card.dart   Estado del mes, avisos y previsión (admin).
+        consumption_card.dart      Métricas de consumo por producto y periodo (admin).
+        consumption_chart.dart     Gráfica de líneas propia (CustomPainter), colores y marcadores.
+        consumption_product_dialog.dart Selector de productos a comparar.
         my_day_card.dart           Próximo turno y horas del empleado.
         employee_tonight_card.dart Equipo de la noche (empleado).
         incidents_card.dart        Resumen de incidencias.
@@ -758,6 +762,8 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `maintainer_tasks_card_test.dart` | Widget: tareas rutinarias y con fecha de hoy en Inicio, y acceso a Tareas. |
 | `confirmar_lista_test.dart` | Widget: resumen del pedido y resultado de confirmar/volver. |
 | `home_cards_test.dart` | Tarjetas de Inicio, `QuantityStepper` (áreas táctiles y bloqueo del incremento sin stock). |
+| `consumption_stats_test.dart` | Periodos, agrupación por noche/semana/mes y métricas de consumo. |
+| `consumption_card_test.dart` | Widget: selección y comparación de productos, periodo, tabla y reintento. |
 | `home_data_test.dart` | `NightListSummary.fromConsumption` y contadores `HomeData.shiftCounts`. |
 | `home_tabs_test.dart` | Pestañas visibles de Inicio según el rol. |
 | `turnos_tabs_test.dart` | Pestañas internas de Turnos y acceso a Puestos. |

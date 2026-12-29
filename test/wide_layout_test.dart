@@ -6,6 +6,7 @@ import 'package:stock_bar/data/home_data.dart';
 import 'package:stock_bar/data/schedule_data.dart';
 import 'package:stock_bar/models.dart';
 import 'package:stock_bar/screens/home/home_content.dart';
+import 'package:stock_bar/screens/home/widgets/consumption_card.dart';
 import 'package:stock_bar/screens/home/widgets/incidents_card.dart';
 import 'package:stock_bar/screens/turnos/schedule/schedule_view.dart';
 import 'package:stock_bar/shifts.dart';
@@ -191,6 +192,34 @@ void main() {
           );
         }
         expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final role in UserRole.values) {
+      testWidgets('el consumo solo lo ve el administrador (${role.name})', (
+        tester,
+      ) async {
+        await _setSize(tester, const Size(1440, 2000));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppPalettes.favorita.dark,
+            home: Scaffold(
+              body: HomeContent(
+                data: _homeData(),
+                user: AppUser(id: 1, name: 'Ana', role: role),
+                working: false,
+                onGenerate: () {},
+                onPublish: () {},
+                onOpenPlan: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(ConsumptionCard),
+          role == UserRole.admin ? findsOneWidget : findsNothing,
+        );
       });
     }
   });
