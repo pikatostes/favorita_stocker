@@ -24,7 +24,12 @@ Shift _shift({
 
 /// Abre [ShiftDialog] en un diálogo real y devuelve la lista donde se guarda
 /// el turno editado al cerrarlo con «Guardar».
-Future<List<Shift?>> _open(WidgetTester tester, Shift shift) async {
+Future<List<Shift?>> _open(
+  WidgetTester tester,
+  Shift shift, {
+  List<Shift> dayShifts = const [],
+  VoidCallback? onDelete,
+}) async {
   final results = <Shift?>[];
   await tester.pumpWidget(
     MaterialApp(
@@ -36,7 +41,11 @@ Future<List<Shift?>> _open(WidgetTester tester, Shift shift) async {
                 results.add(
                   await showDialog<Shift>(
                     context: context,
-                    builder: (_) => ShiftDialog(shift: shift),
+                    builder: (_) => ShiftDialog(
+                      shift: shift,
+                      dayShifts: dayShifts,
+                      onDelete: onDelete,
+                    ),
                   ),
                 );
               },
@@ -62,6 +71,14 @@ Future<void> _pick<T>(WidgetTester tester, String option) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _pickFloor(WidgetTester tester, Floor floor) async {
+  final chip = find.byKey(ValueKey('floor-${floor.db}'));
+  await tester.ensureVisible(chip);
+  await tester.pumpAndSettle();
+  await tester.tap(chip);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _save(WidgetTester tester) async {
   await tester.tap(find.text('Guardar'));
   await tester.pumpAndSettle();
@@ -75,7 +92,7 @@ void main() {
   testWidgets('la planta del turno se puede cambiar', (tester) async {
     final results = await _open(tester, _shift(floor: Floor.plantaBaja));
 
-    await _pick<Floor>(tester, 'Terraza');
+    await _pickFloor(tester, Floor.terraza);
     await _save(tester);
 
     final saved = results.single!;
@@ -83,7 +100,8 @@ void main() {
     expect(saved.position, JobPosition.camarero);
   });
 
-  testWidgets('pasar el turno a manteni lo lleva a planta baja', (tester) async {
+  testWidgets('pasar el turno a manteni lo lleva a planta baja',
+      (tester) async {
     final results = await _open(tester, _shift(floor: Floor.terraza));
 
     await _pick<JobPosition>(tester, 'Manteni');
@@ -103,7 +121,7 @@ void main() {
     );
 
     await _pick<JobPosition>(tester, 'Camarero');
-    await _pick<Floor>(tester, 'Karaoke');
+    await _pickFloor(tester, Floor.karaoke);
     await _save(tester);
 
     final saved = results.single!;
@@ -117,9 +135,40 @@ void main() {
       _shift(position: JobPosition.manteni, floor: Floor.plantaBaja),
     );
 
-    final floorField = tester.widget<DropdownButtonFormField<Floor>>(
-      find.byType(DropdownButtonFormField<Floor>),
+    for (final floor in Floor.values) {
+      final chip = tester.widget<ChoiceChip>(
+        find.byKey(ValueKey('floor-${floor.db}')),
+      );
+      expect(chip.onSelected, isNull);
+    }
+  });
+
+  testWidgets('«Borrar turno» cierra sin guardar y avisa a quien lo abrió', (
+    tester,
+  ) async {
+    var deleted = 0;
+    final results = await _open(tester, _shift(), onDelete: () => deleted++);
+
+    final button = find.byKey(const ValueKey('delete-shift'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(deleted, 1);
+    expect(results, [null]);
+  });
+
+  testWidgets('avisa si el turno se solapa con otro de la misma persona', (
+    tester,
+  ) async {
+    final other = _shift().copyWith(
+      id: 9,
+      startMin: 20 * 60,
+      endMin: 23 * 60,
     );
-    expect(floorField.onChanged, isNull);
+    await _open(tester, _shift(), dayShifts: [_shift(), other]);
+
+    expect(find.textContaining('Se solapa con su turno'), findsOneWidget);
   });
 }

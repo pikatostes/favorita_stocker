@@ -30,6 +30,9 @@ class ShiftTimeline extends StatelessWidget {
   final ValueChanged<Shift> onEdit;
   final ValueChanged<Shift> onDelete;
 
+  /// Añade gente a la franja tocada. Si es `null`, las barras no muestran «+».
+  final void Function(int startMin, int endMin)? onAddToSlot;
+
   const ShiftTimeline({
     super.key,
     required this.shifts,
@@ -38,6 +41,7 @@ class ShiftTimeline extends StatelessWidget {
     this.currentUserId,
     required this.onEdit,
     required this.onDelete,
+    this.onAddToSlot,
   });
 
   static const double _avatarSize = 30;
@@ -159,7 +163,8 @@ class ShiftTimeline extends StatelessWidget {
       1,
       ((innerWidth + _avatarGap) / (_avatarSize + _avatarGap)).floor(),
     );
-    final lines = (sorted.length / perLine).ceil();
+    final items = sorted.length + (onAddToSlot == null ? 0 : 1);
+    final lines = (items / perLine).ceil();
     final avatarsHeight = lines * _avatarSize + (lines - 1) * _avatarGap;
     final barHeight = math.max(
       _barMinHeight,
@@ -239,12 +244,51 @@ class ShiftTimeline extends StatelessWidget {
                         onTap: () => onEdit(shift),
                         onLongPress: () => onDelete(shift),
                       ),
+                    if (onAddToSlot != null)
+                      _AddToSlotButton(
+                        label: 'Añadir a ${formatMinutes(start)}–'
+                            '${formatMinutes(end)}',
+                        onTap: () => onAddToSlot!(start, end),
+                      ),
                   ],
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Botón «+» al final de una franja, con el tamaño de un avatar.
+class _AddToSlotButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _AddToSlotButton({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: ShiftTimeline._avatarSize,
+            height: ShiftTimeline._avatarSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: cs.surface,
+              border: Border.all(color: cs.primary),
+            ),
+            child: Icon(Icons.add, size: 18, color: cs.primary),
+          ),
+        ),
       ),
     );
   }

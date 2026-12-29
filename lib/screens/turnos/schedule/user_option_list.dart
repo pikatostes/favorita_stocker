@@ -27,9 +27,8 @@ class UserOption {
 
 /// Lista de usuarios con casilla de selección.
 ///
-/// La usan los diálogos de nueva franja y de asignar personas a una franja
-/// existente, para que ambos muestren el mismo aspecto y los mismos avisos de
-/// solape.
+/// La usa el diálogo de añadir turno. No tiene desplazamiento propio: se
+/// desplaza con el formulario que la contiene.
 class UserOptionList extends StatelessWidget {
   final List<UserOption> options;
   final Set<int> selected;
@@ -53,6 +52,7 @@ class UserOptionList extends StatelessWidget {
     }
     return ListView.builder(
       shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
       padding: EdgeInsets.zero,
       itemCount: options.length,
       itemBuilder: (context, index) {

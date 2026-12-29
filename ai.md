@@ -115,8 +115,9 @@ lib/
       schedule/schedule_view.dart  Calendario, leyenda y composición responsive del horario.
       schedule/schedule_dates.dart nextOpenDay, firstOpenDay e initialSelectedDay (inyectables).
       schedule/day_card.dart       Turnos del día por planta y acciones de admin.
-      schedule/new_slot_dialog.dart    Crear una franja con al menos una persona.
-      schedule/add_people_dialog.dart  Asignar personas a una franja existente.
+      schedule/day_actions.dart    Botones del día: añadir, publicar y generar.
+      schedule/add_shift_dialog.dart   Añadir turnos: planta, horario y personas.
+      schedule/shift_form_fields.dart  Planta, horarios rápidos y horas (alta y edición).
       schedule/shift_overlap.dart  Detección de solapes con la madrugada.
       schedule/user_option_list.dart Selector de personas con avisos de solape.
       schedule/shift_timeline.dart Línea temporal 16:00–04:00 con avatares.
@@ -659,26 +660,32 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
     personas que lo comparten. La barra rotula solo su entrada y su salida (sin
     eje horario completo ni columna lateral) y lleva los avatares dentro; si no
     caben, pasan a otra línea y la fila crece en vertical. El admin toca un
-    avatar para editarlo (`shift_dialog.dart`) y lo mantiene pulsado para
-    borrarlo (con confirmación); el empleado toca su turno publicado para
+    avatar para editarlo o borrarlo (`shift_dialog.dart`; mantener pulsado
+    también borra, siempre con confirmación); el empleado toca su turno publicado para
     confirmarlo y no puede editar los de nadie. En tablet y escritorio el
     horario usa dos columnas independientes (calendario a la izquierda y turnos
     del día a la derecha); en móvil se apila en una sola columna. En escritorio
     amplio el detalle del día queda fijado a 520 px y el calendario ocupa el
     resto del ancho operativo.
-    En la cabecera del día, junto a **Generar día**, el administrador tiene
-    **Publicar día**: publica solo los borradores de esa fecha y se desactiva
-    cuando no quedan borradores.
-    El administrador tiene dos acciones por planta: **Nueva franja**
-    (`new_slot_dialog.dart`) elige horas y exige al menos una persona, y
-    **Añadir personas** (`add_people_dialog.dart`) elige una franja existente y
-    asigna gente. Una franja no se guarda aparte: son los turnos agrupados por
-    `(start_min, end_min)`, así que al borrar a su última persona desaparece.
-    Ambos diálogos muestran a todo el equipo activo y desactivan a quien ya
-    tiene un turno que **se solapa** (`shift_overlap.dart`, con la madrugada en
-    un eje continuo); se permite asignar a alguien que ese día tenga otro turno
-    en horas distintas. Los turnos nuevos se insertan con `Db.addShifts` y, al
-    añadir a una franja ya publicada, nacen publicados.
+    Las acciones del administrador se separan por alcance: **Generar mes** y
+    **Publicar mes** van bajo el título del calendario (se destaca generar si
+    el mes está vacío y publicar si hay borradores) y las del día
+    (`day_actions.dart`) en su tarjeta: **Añadir turno**, **Publicar día** y
+    **Generar/Regenerar día**. Publicar muestra el número de borradores y se
+    desactiva cuando no queda ninguno.
+    **Añadir turno** (`add_shift_dialog.dart`) reúne planta, horario y
+    personas, y también funciona en un día abierto sin turnos. Los horarios
+    rápidos (`shiftTimePresets`) son las franjas que ya hay en la planta y los
+    tramos de `shiftPlanConfigNotifier`; el «+» al final de cada barra abre el
+    mismo diálogo con esa franja elegida. Una franja no se guarda aparte: son
+    los turnos agrupados por `(start_min, end_min)`, así que al borrar a su
+    última persona desaparece.
+    El diálogo muestra a todo el equipo activo y desactiva a quien ya tiene un
+    turno que **se solapa** (`shift_overlap.dart`, con la madrugada en un eje
+    continuo) y a manteni fuera de planta baja; se permite asignar a alguien
+    que ese día tenga otro turno en horas distintas. Al editar, el solape solo
+    se avisa. Los turnos nuevos se insertan con `Db.addShifts` y, al añadir a
+    una franja ya publicada, nacen publicados.
   - **Usuarios** (`screens/turnos/users/`): el administrador ve email, puesto
     con planta, días y apertura, y puede editar (`user_form_dialog.dart`) y
     activar/desactivar; el empleado solo ve nombre, rol de acceso, puesto y
@@ -774,6 +781,7 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `turnos_tabs_test.dart` | Pestañas internas de Turnos y acceso a Puestos. |
 | `schedule_dates_test.dart` | `nextOpenDay`, `firstOpenDay` e `initialSelectedDay`. |
 | `schedule_data_test.dart` | Agrupación `ScheduleData.byDate` y listas inmutables. |
+| `add_shift_dialog_test.dart` | Widget: alta de turnos, horarios rápidos, estado inicial y personas no disponibles. |
 | `shift_overlap_test.dart` | Solapes de franjas (incluida la madrugada) y filtrado por persona. |
 | `read_cache_test.dart` | Reutilización, consultas concurrentes, invalidación por tabla y errores. |
 | `notifications_test.dart` | `appNoticeFromRow`, deduplicación de avisos persistidos, detección de turnos/listas (respaldo), destinatarios, ventana de guardado propio, destino/URL de cada aviso y ciclo de la campana. |

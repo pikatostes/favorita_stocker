@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:stock_bar/data/schedule_data.dart';
 import 'package:stock_bar/models.dart';
+import 'package:stock_bar/screens/turnos/schedule/add_shift_dialog.dart';
 import 'package:stock_bar/screens/turnos/schedule/schedule_view.dart';
 import 'package:stock_bar/screens/turnos/schedule/shift_timeline.dart';
 import 'package:stock_bar/shifts.dart';
@@ -115,6 +116,34 @@ void main() {
     expect(published, 1);
   });
 
+  testWidgets('un día vacío permite añadir turnos a mano', (tester) async {
+    await tester.pumpWidget(_view(isAdmin: true, onGenerateDay: () {}));
+
+    final button = find.byKey(const ValueKey('add-shift'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AddShiftDialog), findsOneWidget);
+  });
+
+  testWidgets('el «+» de una franja abre el alta con su horario', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _view(isAdmin: true, onGenerateDay: () {}, shifts: [_shift()]),
+    );
+
+    final button = find.byTooltip('Añadir a 17:00–21:00');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    final dialog = tester.widget<AddShiftDialog>(find.byType(AddShiftDialog));
+    expect(dialog.initialStart, 17 * 60);
+    expect(dialog.initialEnd, 21 * 60);
+  });
+
   testWidgets('no se puede publicar un día sin borradores', (tester) async {
     await tester.pumpWidget(
       _view(
@@ -136,8 +165,9 @@ void main() {
 
     expect(find.byKey(const ValueKey('generate-day')), findsNothing);
     expect(find.byKey(const ValueKey('publish-day')), findsNothing);
-    expect(find.text('Generar mes'), findsNothing);
-    expect(find.text('Publicar mes'), findsNothing);
+    expect(find.byKey(const ValueKey('add-shift')), findsNothing);
+    expect(find.textContaining('Generar mes'), findsNothing);
+    expect(find.textContaining('Publicar mes'), findsNothing);
   });
 
   testWidgets('no ofrece generar en un día cerrado', (tester) async {

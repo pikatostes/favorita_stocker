@@ -292,9 +292,9 @@ class _ScheduleTabState extends State<ScheduleTab> {
   }
 
   /// Tocar un turno: el admin lo edita; el empleado confirma el suyo.
-  Future<void> _onShiftTap(Shift shift) async {
+  Future<void> _onShiftTap(Shift shift, List<Shift> dayShifts) async {
     if (widget.isAdmin) {
-      await _editShift(shift);
+      await _editShift(shift, dayShifts);
       return;
     }
     final me = AuthController.i.user;
@@ -339,10 +339,14 @@ class _ScheduleTabState extends State<ScheduleTab> {
     if (widget.isAdmin) _deleteShift(shift);
   }
 
-  Future<void> _editShift(Shift shift) async {
+  Future<void> _editShift(Shift shift, List<Shift> dayShifts) async {
     final updated = await showDialog<Shift>(
       context: context,
-      builder: (_) => ShiftDialog(shift: shift),
+      builder: (_) => ShiftDialog(
+        shift: shift,
+        dayShifts: dayShifts,
+        onDelete: () => _deleteShift(shift),
+      ),
     );
     if (updated == null) return;
     try {
@@ -423,7 +427,8 @@ class _ScheduleTabState extends State<ScheduleTab> {
             onGenerateDay: _generateDay,
             onPublish: _publish,
             onPublishDay: _publishDay,
-            onEditShift: _onShiftTap,
+            onEditShift: (shift) =>
+                _onShiftTap(shift, snapshot.data!.shiftsFor(shift.date)),
             onDeleteShift: _onShiftLongPress,
             onCreateShifts: _createShifts,
           );

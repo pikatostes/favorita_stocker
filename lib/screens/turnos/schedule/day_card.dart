@@ -4,16 +4,15 @@ import '../../../app_design.dart';
 import '../../../formats.dart';
 import '../../../shifts.dart';
 import '../../../widgets/shift_ui.dart';
-import 'add_people_dialog.dart';
-import 'generate_day_button.dart';
-import 'new_slot_dialog.dart';
+import 'add_shift_dialog.dart';
+import 'day_actions.dart';
 import 'shift_timeline.dart';
 
 /// Tarjeta con los turnos de un día, separados por planta.
 ///
 /// Cada planta tiene su pestaña; dentro se muestra la línea temporal del
-/// equipo. El administrador puede crear franjas nuevas y añadir personas a una
-/// franja existente. Una franja no se guarda por separado: existe mientras
+/// equipo. El administrador añade turnos desde la cabecera o, en una franja
+/// concreta, con el «+» de su barra. Una franja no se guarda por separado: existe mientras
 /// tenga al menos un turno, así que al borrar a su última persona desaparece.
 class DayCard extends StatelessWidget {
   final String date;
@@ -46,65 +45,28 @@ class DayCard extends StatelessWidget {
     required this.onAddShifts,
   });
 
-  Future<void> _openNewSlot(BuildContext context, Floor floor) async {
+  /// Abre el formulario de alta y, al guardar, muestra la planta elegida.
+  Future<void> _addShift(
+    BuildContext context,
+    TabController tabs, {
+    int? startMin,
+    int? endMin,
+  }) async {
     final created = await showDialog<List<Shift>>(
       context: context,
-      builder: (_) => NewSlotDialog(
+      builder: (_) => AddShiftDialog(
         date: date,
-        floor: floor,
         users: users,
         dayShifts: shifts,
+        initialFloor: Floor.values[tabs.index],
+        initialStart: startMin,
+        initialEnd: endMin,
       ),
     );
     if (created == null || created.isEmpty) return;
+    if (context.mounted) tabs.animateTo(created.first.floor.index);
     await onAddShifts(created);
   }
-
-  Future<void> _openAddPeople(
-    BuildContext context,
-    Floor floor,
-    List<Shift> floorShifts,
-  ) async {
-    final created = await showDialog<List<Shift>>(
-      context: context,
-      builder: (_) => AddPeopleDialog(
-        date: date,
-        floor: floor,
-        users: users,
-        floorShifts: floorShifts,
-        dayShifts: shifts,
-      ),
-    );
-    if (created == null || created.isEmpty) return;
-    await onAddShifts(created);
-  }
-
-  Widget _adminActions(
-    BuildContext context,
-    Floor floor,
-    List<Shift> floorShifts,
-  ) =>
-      Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.tonalIcon(
-              onPressed: () => _openNewSlot(context, floor),
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Nueva franja'),
-            ),
-            OutlinedButton.icon(
-              onPressed: floorShifts.isEmpty
-                  ? null
-                  : () => _openAddPeople(context, floor, floorShifts),
-              icon: const Icon(Icons.person_add_alt_1, size: 18),
-              label: const Text('Añadir personas'),
-            ),
-          ],
-        ),
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +87,10 @@ class DayCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       child: DefaultTabController(
         length: Floor.values.length,
+        // Se abre en la primera planta que tenga turnos.
+        initialIndex: Floor.values
+            .indexWhere(byFloor.containsKey)
+            .clamp(0, Floor.values.length - 1),
         child: Builder(
           builder: (context) {
             final tabs = DefaultTabController.of(context);
@@ -172,22 +138,14 @@ class DayCard extends StatelessWidget {
                     SizedBox(height: wideStyle ? 12 : 8),
                     DayStartLine(start: dayStart),
                   ],
-                  if (onGenerateDay != null || onPublishDay != null) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (onGenerateDay != null)
-                          GenerateDayButton(onPressed: onGenerateDay!),
-                        if (onPublishDay != null)
-                          OutlinedButton.icon(
-                            key: const ValueKey('publish-day'),
-                            onPressed: drafts == 0 ? null : onPublishDay,
-                            icon: const Icon(Icons.publish, size: 18),
-                            label: const Text('Publicar día'),
-                          ),
-                      ],
+                  if (isAdmin) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    DayActions(
+                      onAdd: () => _addShift(context, tabs),
+                      onPublish: onPublishDay,
+                      onGenerate: onGenerateDay,
+                      drafts: drafts,
+                      hasShifts: true,
                     ),
                   ],
                   Divider(height: wideStyle ? 24 : 16),
@@ -208,8 +166,6 @@ class DayCard extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (isAdmin)
-                              _adminActions(context, floor, floorShifts),
                             if (floorShifts.isEmpty)
                               Padding(
                                 padding:
@@ -221,7 +177,6 @@ class DayCard extends StatelessWidget {
                                 ),
                               )
                             else ...[
-                              if (isAdmin) const SizedBox(height: 8),
                               ShiftTimeline(
                                 shifts: floorShifts,
                                 dayStartMin: dayStart?.startMin,
@@ -229,12 +184,21 @@ class DayCard extends StatelessWidget {
                                 currentUserId: currentUserId,
                                 onEdit: onEdit,
                                 onDelete: onDelete,
+                                onAddToSlot: isAdmin
+                                    ? (start, end) => _addShift(
+                                          context,
+                                          tabs,
+                                          startMin: start,
+                                          endMin: end,
+                                        )
+                                    : null,
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 isAdmin
-                                    ? 'Toca un avatar para editar · mantén '
-                                        'pulsado para borrar'
+                                    ? 'Toca a una persona para editar o '
+                                        'borrar su turno · «+» añade gente a '
+                                        'esa franja'
                                     : 'Toca tu turno publicado para confirmarlo',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,

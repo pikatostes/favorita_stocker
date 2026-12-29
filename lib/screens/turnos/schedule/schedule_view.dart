@@ -6,8 +6,9 @@ import '../../../formats.dart';
 import '../../../schedule.dart';
 import '../../../shifts.dart';
 import '../../../widgets/month_calendar.dart';
+import 'add_shift_dialog.dart';
+import 'day_actions.dart';
 import 'day_card.dart';
-import 'generate_day_button.dart';
 
 /// Composición visual de la pestaña Horario.
 ///
@@ -209,15 +210,73 @@ class ScheduleView extends StatelessWidget {
             ],
             if (canGenerate) ...[
               const SizedBox(height: AppSpacing.md),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: GenerateDayButton(onPressed: onGenerateDay),
+              DayActions(
+                onAdd: () => _addFirstShift(context),
+                onGenerate: onGenerateDay,
               ),
             ],
           ],
         ),
       ),
     );
+  }
+
+  /// Acciones sobre el mes completo. Se destaca el siguiente paso: generar si
+  /// el mes está vacío o publicar si quedan borradores.
+  Widget _monthActions() {
+    final drafts =
+        data.shifts.where((s) => s.status == ShiftStatus.draft).length;
+    const generateIcon = Icon(Icons.auto_awesome, size: 18);
+    const generateLabel = Text('Generar mes');
+    const publishIcon = Icon(Icons.publish, size: 18);
+    final publishLabel =
+        Text(drafts == 0 ? 'Publicar mes' : 'Publicar mes ($drafts)');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          if (data.shifts.isEmpty)
+            FilledButton.icon(
+              onPressed: onGenerate,
+              icon: generateIcon,
+              label: generateLabel,
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: onGenerate,
+              icon: generateIcon,
+              label: generateLabel,
+            ),
+          if (drafts > 0)
+            FilledButton.icon(
+              onPressed: onPublish,
+              icon: publishIcon,
+              label: publishLabel,
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: null,
+              icon: publishIcon,
+              label: publishLabel,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addFirstShift(BuildContext context) async {
+    final created = await showDialog<List<Shift>>(
+      context: context,
+      builder: (_) => AddShiftDialog(
+        date: Schedule.fmt(selected),
+        users: data.assignableUsers,
+      ),
+    );
+    if (created == null || created.isEmpty) return;
+    await onCreateShifts(created);
   }
 
   /// Calendario del mes con sus acciones y la leyenda.
@@ -233,29 +292,11 @@ class ScheduleView extends StatelessWidget {
             footerFor: (day) => _dayFooter(context, day),
             cellHeight: context.isWideLayout ? 62 : 50,
             dayDiameter: context.isWideLayout ? 42 : 38,
-            headerActions: Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                if (isAdmin) ...[
-                  FilledButton.icon(
-                    onPressed: onGenerate,
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Generar mes'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: data.shifts.isEmpty ? null : onPublish,
-                    icon: const Icon(Icons.publish),
-                    label: const Text('Publicar mes'),
-                  ),
-                ],
-                TextButton.icon(
-                  onPressed: onGoToday,
-                  icon: const Icon(Icons.today),
-                  label: const Text('Hoy'),
-                ),
-              ],
+            headerTrailing: TextButton(
+              onPressed: onGoToday,
+              child: const Text('Hoy'),
             ),
+            headerActions: isAdmin ? _monthActions() : null,
           ),
           if (!data.hasUsers)
             Card(
