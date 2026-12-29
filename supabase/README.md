@@ -61,6 +61,10 @@ Después, en el mismo orden por nombre de archivo:
   `notification_kind`, columna `notification.notification_kind` con clave
   foránea al catálogo y triggers de turno modificado/cancelado, tareas,
   incidencias, jornada finalizada y stock.
+- `20261229000100_purchase_orders.sql` — pedidos a proveedores: `supplier`,
+  `measure_unit` (con factor de conversión), `purchase_order`,
+  `purchase_order_line` y sus RPC. Aplícala **antes** de desplegar la versión de
+  la app que incluye Pedidos: el canal de Realtime escucha estas tablas.
 
 La cuarta crea la columna `profiles.avatar_path`, la actualiza en `user_view`,
 el bucket público `avatars` (2 MB; JPEG/PNG/WebP), sus políticas de Storage y la
@@ -119,7 +123,8 @@ order by table_name;
 Deben aparecer `category`, `box_type`, `product_group`, `subcategory`,
 `product`, `night`, `consumption`, `special_day`, `floor`, `job_position`,
 `profiles`, `shift`, `tasks`, `task_assignment`, `incident`,
-`notification_kind`, `notification` y `push_subscription` (además de las vistas
+`notification_kind`, `notification`, `push_subscription`, `supplier`,
+`measure_unit`, `purchase_order` y `purchase_order_line` (además de las vistas
 `*_view`).
 
 ### Catálogo inicial (opcional)

@@ -67,6 +67,8 @@ lib/
   schedule.dart          Calendario/horario del bar (apertura, día de servicio, retención).
   shifts.dart            Turnos: Floor, JobPosition, ShiftStatus, AppUser, Shift, ShiftPlanConfig y ShiftGenerator.
   incidents.dart        Incidencias: IncidentCategory, IncidentStatus e Incident.
+  orders.dart           Pedidos: Supplier, MeasureUnit, OrderStatus, OrderLine, PurchaseOrder y suggestedMeasure.
+  export/               Exportación: `order_export.dart` (PDF/PNG de un pedido) y `file_export.dart` (descarga en web, compartir en el resto).
   tasks.dart            Tareas: TaskPriority, TaskStatus, TaskAssignee, BarTask y días de rutina.
   db.dart                Acceso a Supabase: singleton Db.i, vistas, RPC, Realtime y Auth.
   notifications.dart     Avisos: carga desde `notification`, campana, respaldo por Realtime, Web Push y detección de turnos/listas.
@@ -133,7 +135,8 @@ lib/
     tasks.dart           "Tareas": listado, filtros, alta/edición y cambio de estado.
     forced_password.dart Bloqueo hasta cambiar la contraseña temporal.
     admin/
-      admin.dart         "Admin": pestañas Calendario, Inventario e Incidencias.
+      admin.dart         "Admin": pestañas Calendario, Inventario, Pedidos e Incidencias.
+      orders/            "Pedidos": listado, editor, recepción con checklist, proveedores y unidades de medida.
       calendario.dart    "Calendario": mes, días trabajados, excepciones, detalle del día y previsión.
       inventario.dart    "Inventario": catálogo con stock general o de terraza (selector), alta/edición, ajuste manual y eliminación desde el menú de kebab.
       product_form_dialog.dart Diálogo y carga de opciones para alta/edición de producto.
@@ -285,6 +288,12 @@ tabla puente N:M `task_assignment`.
   `completada`), `due_date`, `created_by` y `completed_at`.
 - `task_assignment` = tabla puente N:M entre `tasks` y `profiles`. Una tarea
   puede asignarse a varias personas y una persona puede tener varias tareas.
+- `supplier`, `measure_unit`, `purchase_order` y `purchase_order_line`
+  (migración 0029) = pedidos a proveedores. `measure_unit.factor` es la
+  conversión: unidades de inventario que contiene cada unidad de medida. Las
+  líneas copian nombre del producto, unidad y factor, así que editar o borrar
+  una unidad no cambia los pedidos hechos. Estados: `pendiente`, `confirmado`,
+  `recibido`; `parent_id` enlaza el pedido creado con lo que faltó.
 - El alta de un usuario en `auth.users` crea su fila en `profiles` con el
   trigger `handle_new_user`.
 
@@ -301,6 +310,8 @@ tabla puente N:M `task_assignment`.
   directa está revocada: crear/editar/borrar pasa por RPC, que solo permite
   administradores y bar_maintainers. El cambio de estado también lo puede
   hacer una persona asignada.
+- Pedidos, proveedores y unidades de medida: solo `is_admin()`, también para
+  leer. Los pedidos se escriben únicamente por RPC.
 - `current_profile_id()` e `is_admin()` son `security definer` con
   `search_path = public`.
 - Turnos: el empleado solo ve `publicado`/`confirmado`; el admin ve borradores.
@@ -339,6 +350,12 @@ tabla puente N:M `task_assignment`.
   asignadas marcar avance.
 - `replace_month_shifts`, `publish_month`, `publish_day`, `confirm_my_shift`:
   turnos. `publish_day` publica solo los borradores de una fecha concreta.
+- `save_purchase_order`, `confirm_purchase_order`, `delete_purchase_order`,
+  `set_purchase_order_received` y `finalize_purchase_order`: pedidos. Guardar
+  solo vale en `pendiente` y recibir solo en `confirmado`; un pedido recibido no
+  se borra. `finalize_purchase_order` suma lo recibido a `unit_in_stock` si
+  `p_add_stock`, crea en la misma transacción un pedido `pendiente` con las
+  líneas sin marcar y devuelve su id (`null` si llegó todo).
 - `update_own_profile`, `mark_password_changed`, `set_own_avatar`: perfil
   propio. `set_own_avatar` valida que la ruta empiece por `auth.uid()`.
 - `reset_sequences`, `purge_old_data`: solo `service_role` (importación y
@@ -542,6 +559,14 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   **Eliminar producto**; el alta se hace con el botón `+`. Las botellas viven en
   la pestaña **Alcohol**, agrupadas por tipo (Ron, Whisky…) y con la marca como
   subcategoría; se muestran y ajustan como **botellas**, no como cajas.
+- **Pedidos** (`screens/admin/orders/`): `orders_tab.dart` lista los pedidos por
+  estado. El editor (`order_editor_screen.dart`) muestra todo el catálogo; en
+  cada producto se elige la unidad de medida y luego la cantidad, y «Añadir lo
+  consumido» propone cantidades (redondeadas hacia arriba) desde la última
+  noche, 7 o 30 días. Se puede exportar a PDF o PNG sin guardar. «Recibir
+  pedido» (`receive_order_screen.dart`) guarda cada marca al momento y, al
+  finalizar, lo no marcado pasa a un pedido nuevo por confirmar. El PDF usa las
+  fuentes estándar (solo Latin-1): pasa los textos por `pdfSafeText`.
 - **Paleta de colores** (`widgets/palette_picker.dart`): `PaletteTile` en Cuenta
   y `PaletteButton` para barras de acciones abren `showPalettePicker`, que
   actualiza `selectedPalette` (`theme.dart`).
@@ -767,7 +792,9 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `plan_config_dialog_test.dart` | Card de configuración: valores por defecto, vista previa, días, mínimos, turnos completos y aviso de borrado. |
 | `product_entries_test.dart` | Agrupación, etiquetas, orden, imágenes. |
 | `category_tabs_test.dart` | Widget: añadir/quitar categorías y alternar pantalla sin excepciones. |
-| `admin_tabs_test.dart` | Pestañas internas de Admin (Calendario, Inventario e Incidencias). |
+| `admin_tabs_test.dart` | Pestañas internas de Admin (Calendario, Inventario, Pedidos e Incidencias). |
+| `orders_test.dart` | Conversión de unidades, unidad propuesta, `PurchaseOrder.fromRow` y exportación a PDF/PNG. |
+| `order_screens_test.dart` | Widget: editor, recepción con faltantes, acciones por estado y equivalencias. |
 | `incidents_test.dart` | Lectura de incidencias, categorías, estados, autoría y validación. |
 | `tasks_test.dart` | Días de rutina, `BarTask.fromRow`, roles nuevos, programación por día, validación y vencimiento. |
 | `maintainer_tasks_card_test.dart` | Widget: tareas rutinarias y con fecha de hoy en Inicio, y acceso a Tareas. |

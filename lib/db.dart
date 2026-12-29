@@ -7,6 +7,7 @@ import 'data/read_cache.dart';
 import 'incidents.dart';
 import 'models.dart';
 import 'notifications.dart';
+import 'orders.dart';
 import 'schedule.dart';
 import 'shifts.dart';
 import 'tasks.dart';
@@ -68,6 +69,12 @@ class Db {
   /// Tablas del histórico de consumo.
   static const Set<String> nightTables = {'night', 'consumption'};
 
+  /// Tablas de los pedidos a proveedores.
+  static const Set<String> orderTables = {
+    'purchase_order',
+    'purchase_order_line',
+  };
+
   void _changed([Iterable<String>? tables]) {
     final changed =
         tables == null ? const <String>{} : Set<String>.unmodifiable(tables);
@@ -125,6 +132,10 @@ class Db {
     'incident',
     'tasks',
     'task_assignment',
+    'supplier',
+    'measure_unit',
+    'purchase_order',
+    'purchase_order_line',
   ];
 
   /// Se suscribe a los cambios de las tablas que alimentan la UI.
@@ -1007,6 +1018,180 @@ class Db {
     } catch (error) {
       throw StateError(_friendly(error));
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pedidos a proveedores (solo administradores)
+  // ---------------------------------------------------------------------------
+
+  /// Últimos pedidos con sus productos, del más reciente al más antiguo.
+  Future<List<PurchaseOrder>> purchaseOrders() => _cached(
+        key: 'purchaseOrders',
+        tables: orderTables,
+        load: () async {
+          final rows = await _client
+              .from('purchase_order')
+              .select('*, purchase_order_line(*)')
+              .order('created_at', ascending: false)
+              .order('id', ascending: false)
+              .limit(200);
+          return [
+            for (final row in rows)
+              PurchaseOrder.fromRow(Map<String, Object?>.from(row)),
+          ];
+        },
+      );
+
+  Future<List<Supplier>> suppliers() => _cached(
+        key: 'suppliers',
+        tables: const {'supplier'},
+        load: () async {
+          final rows = await _client.from('supplier').select().order('name');
+          return [
+            for (final row in rows)
+              Supplier.fromRow(Map<String, Object?>.from(row)),
+          ];
+        },
+      );
+
+  /// Unidades de medida, de la más pequeña a la más grande.
+  Future<List<MeasureUnit>> measureUnits() => _cached(
+        key: 'measureUnits',
+        tables: const {'measure_unit'},
+        load: () async {
+          final rows = await _client
+              .from('measure_unit')
+              .select()
+              .order('factor', ascending: true)
+              .order('name', ascending: true);
+          return [
+            for (final row in rows)
+              MeasureUnit.fromRow(Map<String, Object?>.from(row)),
+          ];
+        },
+      );
+
+  /// Crea ([id] nulo) o actualiza una fila de [table] y devuelve su id.
+  Future<int> _saveRow(
+    String table,
+    int? id,
+    Map<String, Object?> values,
+  ) async {
+    try {
+      final row = id == null
+          ? await _client.from(table).insert(values).select('id').single()
+          : await _client
+              .from(table)
+              .update(values)
+              .eq('id', id)
+              .select('id')
+              .single();
+      _changed({table});
+      return row['id'] as int;
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+  }
+
+  Future<void> _deleteRow(String table, int id) async {
+    try {
+      await _client.from(table).delete().eq('id', id);
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+    // Los pedidos guardan el id del proveedor y de la unidad, que se vacían.
+    _changed({table, ...orderTables});
+  }
+
+  Future<int> saveSupplier(Supplier supplier) {
+    final error = supplier.validationError;
+    if (error != null) throw ArgumentError.value(supplier, 'supplier', error);
+    return _saveRow('supplier', supplier.id, {
+      'name': supplier.name.trim(),
+      'phone': supplier.phone.trim(),
+      'email': supplier.email.trim(),
+    });
+  }
+
+  /// Borra un proveedor. Sus pedidos conservan el nombre.
+  Future<void> deleteSupplier(int id) => _deleteRow('supplier', id);
+
+  Future<int> saveMeasureUnit(MeasureUnit measure) {
+    final error = measure.validationError;
+    if (error != null) throw ArgumentError.value(measure, 'measure', error);
+    return _saveRow('measure_unit', measure.id, {
+      'name': measure.name.trim(),
+      'factor': measure.factor,
+    });
+  }
+
+  /// Borra una unidad. Los pedidos conservan su nombre y equivalencia.
+  Future<void> deleteMeasureUnit(int id) => _deleteRow('measure_unit', id);
+
+  Future<Object?> _orderRpc(
+    String name,
+    Map<String, Object?> params, {
+    Set<String> tables = orderTables,
+  }) async {
+    try {
+      final result = await _client.rpc(name, params: params);
+      _changed(tables);
+      return result;
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+  }
+
+  /// Crea un pedido por confirmar ([PurchaseOrder.id] nulo) o sustituye el
+  /// contenido del existente. Devuelve su id.
+  Future<int> savePurchaseOrder(PurchaseOrder order) async {
+    final id = await _orderRpc('save_purchase_order', {
+      'p_id': order.id,
+      'p_supplier_id': order.supplierId,
+      'p_notes': order.notes.trim(),
+      'p_lines': [
+        for (final line in order.lines)
+          {
+            'product_id': line.productId,
+            'measure_id': line.measureId,
+            'quantity': line.quantity,
+          },
+      ],
+    });
+    return (id as num).toInt();
+  }
+
+  Future<void> confirmPurchaseOrder(int id) =>
+      _orderRpc('confirm_purchase_order', {'p_id': id});
+
+  Future<void> deletePurchaseOrder(int id) =>
+      _orderRpc('delete_purchase_order', {'p_id': id});
+
+  /// Guarda las líneas marcadas en la checklist de recepción.
+  Future<void> setPurchaseOrderReceived(int id, Iterable<int> lineIds) =>
+      _orderRpc('set_purchase_order_received', {
+        'p_id': id,
+        'p_line_ids': lineIds.toList(),
+      });
+
+  /// Finaliza la recepción de un pedido. Con [addStock] suma lo recibido al
+  /// stock general. Devuelve el id del pedido creado con lo que falta, o `null`
+  /// si llegó todo.
+  Future<int?> finalizePurchaseOrder(
+    int id,
+    Iterable<int> lineIds, {
+    required bool addStock,
+  }) async {
+    final child = await _orderRpc(
+      'finalize_purchase_order',
+      {
+        'p_id': id,
+        'p_line_ids': lineIds.toList(),
+        'p_add_stock': addStock,
+      },
+      tables: {...orderTables, if (addStock) 'product'},
+    );
+    return (child as num?)?.toInt();
   }
 
   // ---------------------------------------------------------------------------

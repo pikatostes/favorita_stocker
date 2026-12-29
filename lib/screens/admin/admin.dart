@@ -6,11 +6,13 @@ import '../../widgets/lazy_tab.dart';
 import '../incidents.dart';
 import 'inventario.dart';
 import 'calendario.dart';
+import 'orders/orders_tab.dart';
 
 /// Pestañas internas de la zona de administración.
 enum AdminTab {
   calendar('Calendario'),
   inventory('Inventario'),
+  orders('Pedidos'),
   incidents('Incidencias');
 
   final String label;
@@ -18,8 +20,8 @@ enum AdminTab {
   const AdminTab(this.label);
 }
 
-/// Zona de administración: agrupa Calendario, Inventario (catálogo y stock) e
-/// Incidencias en una sola pestaña principal, con pestañas internas.
+/// Zona de administración: agrupa Calendario, Inventario (catálogo y stock),
+/// Pedidos a proveedores e Incidencias en una sola pestaña principal, con pestañas internas.
 class AdminScreen extends StatefulWidget {
   /// Aviso de stock que debe abrir directamente el Inventario.
   final NoticeTarget? notice;
@@ -95,6 +97,11 @@ class _AdminScreenState extends State<AdminScreen>
               index: AdminTab.inventory.index,
               controller: _tabs,
               builder: (_) => const InventarioScreen(embedded: true),
+            ),
+            LazyTab(
+              index: AdminTab.orders.index,
+              controller: _tabs,
+              builder: (_) => const OrdersTab(),
             ),
             LazyTab(
               index: AdminTab.incidents.index,
