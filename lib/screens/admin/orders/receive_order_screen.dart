@@ -104,6 +104,7 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> {
   Widget build(BuildContext context) {
     final lines = widget.order.lines;
     final all = _missing == 0;
+    final mobile = context.isMobileLayout;
     return Scaffold(
       appBar:
           AppBar(title: Text('Recibir ${widget.order.title.toLowerCase()}')),
@@ -152,7 +153,7 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> {
                       controlAffinity: ListTileControlAffinity.leading,
                       title: Text(line.productName),
                       subtitle: Text(
-                        line.factor == 1
+                        mobile || line.factor == 1
                             ? line.quantityLabel
                             : '${line.quantityLabel} · ${line.units} uds',
                       ),
@@ -178,9 +179,11 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> {
                     ? 'Sumar lo recibido al stock de terraza'
                     : 'Sumar lo recibido al stock general',
               ),
-              subtitle: const Text(
-                'Desactívalo si ya has ajustado el inventario a mano.',
-              ),
+              subtitle: mobile
+                  ? null
+                  : const Text(
+                      'Desactívalo si ya has ajustado el inventario a mano.',
+                    ),
               onChanged: _working
                   ? null
                   : (value) => setState(() => _addStock = value),
@@ -194,6 +197,11 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> {
           child: Center(
             heightFactor: 1,
             child: FilledButton.icon(
+              style: mobile
+                  ? FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(AppSizes.touchTarget),
+                    )
+                  : null,
               key: const ValueKey('finalize-order'),
               onPressed: _working ? null : _finalize,
               icon: const Icon(Icons.done_all, size: 18),

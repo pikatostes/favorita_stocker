@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../app_design.dart';
 import '../../../db.dart';
+import '../../../export/order_export.dart';
 import '../../../models.dart';
 import '../../../orders.dart';
 import '../../../schedule.dart';
@@ -122,6 +123,13 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
 
   /// Último consumo cargado, para repetirlo si cambia la planta.
   ConsumptionSource? _source;
+
+  /// Productos cuya cantidad se está escribiendo. Siguen a la vista aunque el
+  /// campo se quede vacío un momento.
+  final Set<int> _typing = {};
+
+  /// En móvil la nota se oculta hasta pedirla, salvo que ya tenga texto.
+  late bool _showNotes = widget.order?.notes.trim().isNotEmpty ?? false;
 
   bool _onlyAdded = false;
   bool _working = false;
@@ -318,7 +326,9 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
     final query = _search.text.trim().toLowerCase();
     return [
       for (final product in widget.products)
-        if (!_onlyAdded || _quantities.containsKey(product.id))
+        if (!_onlyAdded ||
+            _quantities.containsKey(product.id) ||
+            _typing.contains(product.id))
           if (query.isEmpty ||
               '${product.name} ${product.groupName ?? ''} ${product.category}'
                   .toLowerCase()
@@ -327,76 +337,143 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
     ];
   }
 
-  Widget _header(BuildContext context, {required bool empty}) => Column(
+  VoidCallback? _toggle(MenuController menu) =>
+      _working ? null : () => menu.isOpen ? menu.close() : menu.open();
+
+  Widget _supplierField() => DropdownButtonFormField<int?>(
+        key: ValueKey('supplier-$_supplierId'),
+        initialValue: _supplierId,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Proveedor'),
+        items: [
+          const DropdownMenuItem(child: Text('Sin proveedor')),
+          for (final supplier in _suppliers)
+            DropdownMenuItem(
+              value: supplier.id,
+              child: Text(
+                supplier.name,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: (value) => setState(() {
+          _dirty = true;
+          _supplierId = value;
+        }),
+      );
+
+  Widget _notesField() => TextField(
+        controller: _notes,
+        minLines: 1,
+        maxLines: 4,
+        maxLength: 1000,
+        decoration: const InputDecoration(
+          labelText: 'Notas (opcional)',
+          counterText: '',
+        ),
+        onChanged: (_) => _dirty = true,
+      );
+
+  /// Selector de planta en móvil: ocupa lo mismo que el proveedor.
+  Widget _floorField() => DropdownButtonFormField<Floor?>(
+        key: const ValueKey('order-floor'),
+        initialValue: _floor,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Para'),
+        items: [
+          for (final floor in [null, ...Floor.values])
+            DropdownMenuItem(
+              value: floor,
+              child: Text(
+                orderFloorLabel(floor),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: _working ? null : _setFloor,
+      );
+
+  /// Opciones secundarias en móvil.
+  Widget _overflowMenu(BuildContext context) => PopupMenuButton<VoidCallback>(
+        tooltip: 'Más opciones',
+        icon: const Icon(Icons.more_vert),
+        onSelected: (action) => action(),
+        itemBuilder: (_) => [
+          if (!_showNotes)
+            PopupMenuItem(
+              value: () => setState(() => _showNotes = true),
+              child: const Text('Añadir nota'),
+            ),
+          PopupMenuItem(
+            value: _addSupplier,
+            child: const Text('Nuevo proveedor'),
+          ),
+          for (final format in OrderExportFormat.values)
+            PopupMenuItem(
+              enabled: _quantities.isNotEmpty,
+              value: () => exportOrder(context, _build(), format),
+              child: Text('Exportar a ${format.label}'),
+            ),
+        ],
+      );
+
+  Widget _header(
+    BuildContext context, {
+    required bool mobile,
+    required bool empty,
+  }) =>
+      Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: DropdownButtonFormField<int?>(
-                  key: ValueKey('supplier-$_supplierId'),
-                  initialValue: _supplierId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Proveedor'),
-                  items: [
-                    const DropdownMenuItem(child: Text('Sin proveedor')),
-                    for (final supplier in _suppliers)
-                      DropdownMenuItem(
-                        value: supplier.id,
-                        child: Text(
-                          supplier.name,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (value) => setState(() {
-                    _dirty = true;
-                    _supplierId = value;
-                  }),
+          if (mobile)
+            Row(
+              children: [
+                Expanded(child: _supplierField()),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: _floorField()),
+              ],
+            )
+          else ...[
+            Row(
+              children: [
+                Expanded(child: _supplierField()),
+                const SizedBox(width: AppSpacing.sm),
+                IconButton(
+                  tooltip: 'Nuevo proveedor',
+                  onPressed: _addSupplier,
+                  icon: const Icon(Icons.add_business_outlined),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              IconButton(
-                tooltip: 'Nuevo proveedor',
-                onPressed: _addSupplier,
-                icon: const Icon(Icons.add_business_outlined),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          const MutedText('Para'),
-          const SizedBox(height: AppSpacing.xs),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              for (final floor in [null, ...Floor.values])
-                ChoiceChip(
-                  key: ValueKey('order-floor-${floor?.db ?? 'todas'}'),
-                  avatar: Icon(
-                    floor == null ? Icons.home_work_outlined : floorIcon(floor),
-                    size: 17,
-                  ),
-                  showCheckmark: false,
-                  label: Text(orderFloorLabel(floor)),
-                  selected: floor == _floor,
-                  onSelected: _working ? null : (_) => _setFloor(floor),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _notes,
-            minLines: 1,
-            maxLines: 4,
-            maxLength: 1000,
-            decoration: const InputDecoration(
-              labelText: 'Notas (opcional)',
-              counterText: '',
+              ],
             ),
-            onChanged: (_) => _dirty = true,
-          ),
+            const SizedBox(height: AppSpacing.md),
+            const MutedText('Para'),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final floor in [null, ...Floor.values])
+                  ChoiceChip(
+                    key: ValueKey('order-floor-${floor?.db ?? 'todas'}'),
+                    avatar: Icon(
+                      floor == null
+                          ? Icons.home_work_outlined
+                          : floorIcon(floor),
+                      size: 17,
+                    ),
+                    showCheckmark: false,
+                    label: Text(orderFloorLabel(floor)),
+                    selected: floor == _floor,
+                    onSelected: _working ? null : (_) => _setFloor(floor),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
+          if (!mobile || _showNotes) ...[
+            _notesField(),
+            const SizedBox(height: AppSpacing.md),
+          ],
           TextField(
             controller: _search,
             decoration: const InputDecoration(
@@ -405,10 +482,12 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
             ),
             onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: AppSpacing.md),
+          SizedBox(height: mobile ? AppSpacing.xs : AppSpacing.md),
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
+            alignment:
+                mobile ? WrapAlignment.spaceBetween : WrapAlignment.start,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               MenuAnchor(
@@ -419,19 +498,32 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
                       child: Text(source.label),
                     ),
                 ],
-                builder: (_, menu, __) => FilledButton.tonalIcon(
-                  onPressed: _working
-                      ? null
-                      : () => menu.isOpen ? menu.close() : menu.open(),
-                  icon: const Icon(Icons.history, size: 18),
-                  label: const Text('Añadir lo consumido'),
+                builder: (_, menu, __) => mobile
+                    ? TextButton.icon(
+                        onPressed: _toggle(menu),
+                        icon: const Icon(Icons.history, size: 18),
+                        label: const Text('Añadir lo consumido'),
+                      )
+                    : FilledButton.tonalIcon(
+                        onPressed: _toggle(menu),
+                        icon: const Icon(Icons.history, size: 18),
+                        label: const Text('Añadir lo consumido'),
+                      ),
+              ),
+              if (!mobile || _onlyAdded || _quantities.isNotEmpty)
+                FilterChip(
+                  label: Text(
+                    mobile
+                        ? 'Añadidos'
+                        : 'Solo añadidos (${_quantities.length})',
+                  ),
+                  showCheckmark: !mobile,
+                  selected: _onlyAdded,
+                  onSelected: (value) => setState(() {
+                    _onlyAdded = value;
+                    _typing.clear();
+                  }),
                 ),
-              ),
-              FilterChip(
-                label: Text('Solo añadidos (${_quantities.length})'),
-                selected: _onlyAdded,
-                onSelected: (value) => setState(() => _onlyAdded = value),
-              ),
             ],
           ),
           if (widget.measures.isEmpty) ...[
@@ -457,6 +549,13 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
   Widget build(BuildContext context) {
     final products = _visibleProducts();
     final count = _quantities.length;
+    final mobile = context.isMobileLayout;
+    final saveButton = FilledButton.icon(
+      key: const ValueKey('save-order'),
+      onPressed: count == 0 || _working ? null : _save,
+      icon: const Icon(Icons.save_outlined, size: 18),
+      label: Text(count == 0 ? 'Guardar pedido' : 'Guardar pedido ($count)'),
+    );
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) {
@@ -469,6 +568,7 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
                 ? 'Nuevo pedido'
                 : 'Editar ${widget.order!.title.toLowerCase()}',
           ),
+          actions: [if (mobile) _overflowMenu(context)],
         ),
         body: AppContentFrame(
           maxWidth: AppBreakpoints.formMaxWidth,
@@ -476,7 +576,13 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
             padding: const EdgeInsets.all(AppSpacing.lg),
             itemCount: products.length + 1,
             itemBuilder: (context, index) {
-              if (index == 0) return _header(context, empty: products.isEmpty);
+              if (index == 0) {
+                return _header(
+                  context,
+                  mobile: mobile,
+                  empty: products.isEmpty,
+                );
+              }
               final product = products[index - 1];
               final id = product.id!;
               return _ProductRow(
@@ -487,6 +593,9 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
                 measure: _measures[id],
                 quantity: _quantities[id] ?? 0,
                 consumed: _consumed[id],
+                compact: mobile,
+                editing: _typing.contains(id),
+                onTyping: () => _typing.add(id),
                 onMeasure: (measure) => _setMeasure(id, measure),
                 onQuantity: (quantity) => _setQuantity(id, quantity),
               );
@@ -496,23 +605,18 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.sm,
-              children: [
-                OrderExportButton(order: count == 0 ? null : _build),
-                FilledButton.icon(
-                  key: const ValueKey('save-order'),
-                  onPressed: count == 0 || _working ? null : _save,
-                  icon: const Icon(Icons.save_outlined, size: 18),
-                  label: Text(
-                    count == 0 ? 'Guardar pedido' : 'Guardar pedido ($count)',
+            child: mobile
+                ? SizedBox(width: double.infinity, child: saveButton)
+                : Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      OrderExportButton(order: count == 0 ? null : _build),
+                      saveButton,
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -521,6 +625,8 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
 }
 
 /// Producto del catálogo con su unidad de medida y la cantidad que se pide.
+///
+/// En móvil ([compact]) es una sola línea con «+» hasta que se añade.
 class _ProductRow extends StatelessWidget {
   final Product product;
 
@@ -530,6 +636,11 @@ class _ProductRow extends StatelessWidget {
   final MeasureUnit? measure;
   final int quantity;
   final int? consumed;
+  final bool compact;
+
+  /// La cantidad se está escribiendo: no se pliega aunque sea 0.
+  final bool editing;
+  final VoidCallback onTyping;
   final ValueChanged<MeasureUnit> onMeasure;
   final ValueChanged<int> onQuantity;
 
@@ -541,6 +652,9 @@ class _ProductRow extends StatelessWidget {
     required this.measure,
     required this.quantity,
     required this.consumed,
+    required this.compact,
+    required this.editing,
+    required this.onTyping,
     required this.onMeasure,
     required this.onQuantity,
   });
@@ -555,6 +669,78 @@ class _ProductRow extends StatelessWidget {
       if (consumed != null) 'Consumido: $consumed uds',
       if (quantity > 0 && factor > 1) 'Pides ${quantity * factor} uds',
     ];
+    final controls = Row(
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<int>(
+            initialValue: measure?.id,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: compact ? null : 'Unidad'),
+            items: [
+              for (final option in measures)
+                DropdownMenuItem(
+                  value: option.id,
+                  child: Text(
+                    option.name,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (id) => onMeasure(
+              measures.firstWhere((option) => option.id == id),
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        _QuantityField(
+          label: product.name,
+          value: quantity,
+          onTyping: onTyping,
+          onChanged: measure == null ? null : onQuantity,
+        ),
+      ],
+    );
+    if (compact) {
+      final added = quantity > 0 || editing;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(product.name, style: theme.textTheme.titleSmall),
+                        MutedText(details.join(' · ')),
+                      ],
+                    ),
+                  ),
+                  if (!added)
+                    IconButton(
+                      tooltip: 'Añadir ${product.name}',
+                      onPressed: measure == null ? null : () => onQuantity(1),
+                      icon: Icon(Icons.add, color: theme.colorScheme.primary),
+                    ),
+                ],
+              ),
+              if (added) ...[
+                const SizedBox(height: AppSpacing.sm),
+                controls,
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       color: quantity > 0 ? theme.colorScheme.secondaryContainer : null,
@@ -566,36 +752,7 @@ class _ProductRow extends StatelessWidget {
             Text(product.name, style: theme.textTheme.titleSmall),
             Text(details.join(' · '), style: theme.textTheme.bodySmall),
             const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    initialValue: measure?.id,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Unidad'),
-                    items: [
-                      for (final option in measures)
-                        DropdownMenuItem(
-                          value: option.id,
-                          child: Text(
-                            option.name,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (id) => onMeasure(
-                      measures.firstWhere((option) => option.id == id),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _QuantityField(
-                  label: product.name,
-                  value: quantity,
-                  onChanged: measure == null ? null : onQuantity,
-                ),
-              ],
-            ),
+            controls,
           ],
         ),
       ),
@@ -607,11 +764,15 @@ class _ProductRow extends StatelessWidget {
 class _QuantityField extends StatefulWidget {
   final String label;
   final int value;
+
+  /// Se llama al escribir, antes de [onChanged].
+  final VoidCallback onTyping;
   final ValueChanged<int>? onChanged;
 
   const _QuantityField({
     required this.label,
     required this.value,
+    required this.onTyping,
     required this.onChanged,
   });
 
@@ -669,7 +830,10 @@ class _QuantityFieldState extends State<_QuantityField> {
               hintText: '0',
               contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 14),
             ),
-            onChanged: (text) => onChanged?.call(int.tryParse(text) ?? 0),
+            onChanged: (text) {
+              widget.onTyping();
+              onChanged?.call(int.tryParse(text) ?? 0);
+            },
           ),
         ),
         IconButton(

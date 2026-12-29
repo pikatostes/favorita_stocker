@@ -8,6 +8,7 @@ import '../../../widgets/app_ui.dart';
 import 'order_card.dart';
 import 'order_editor_screen.dart';
 import 'order_settings_dialogs.dart';
+import 'orders_header.dart';
 import 'receive_order_screen.dart';
 
 /// Datos que necesitan el listado y el editor de pedidos.
@@ -151,57 +152,6 @@ class _OrdersTabState extends State<OrdersTab> {
     }
   }
 
-  Widget _header(_OrdersData data) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              FilledButton.icon(
-                onPressed: () => _edit(data),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Nuevo pedido'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => showSuppliersDialog(context),
-                icon: const Icon(Icons.local_shipping_outlined, size: 18),
-                label: const Text('Proveedores'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => showMeasuresDialog(context),
-                icon: const Icon(Icons.straighten, size: 18),
-                label: const Text('Unidades de medida'),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              ChoiceChip(
-                showCheckmark: false,
-                label: Text('Todos (${data.orders.length})'),
-                selected: _filter == null,
-                onSelected: (_) => setState(() => _filter = null),
-              ),
-              for (final status in OrderStatus.values)
-                ChoiceChip(
-                  showCheckmark: false,
-                  label: Text(
-                    '${status.label} '
-                    '(${data.orders.where((o) => o.status == status).length})',
-                  ),
-                  selected: _filter == status,
-                  onSelected: (_) => setState(() => _filter = status),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-      );
-
   @override
   Widget build(BuildContext context) => FutureBuilder<_OrdersData>(
         future: _future,
@@ -221,18 +171,38 @@ class _OrdersTabState extends State<OrdersTab> {
             for (final order in data.orders)
               if (_filter == null || order.status == _filter) order,
           ];
-          return AppContentFrame(
+          final mobile = context.isMobileLayout;
+          final list = AppContentFrame(
             maxWidth: 860,
             child: ListView.builder(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              // En móvil se deja sitio al botón flotante.
+              padding: mobile
+                  ? const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      88,
+                    )
+                  : const EdgeInsets.all(AppSpacing.lg),
               itemCount: orders.isEmpty ? 2 : orders.length + 1,
               itemBuilder: (context, index) {
-                if (index == 0) return _header(data);
+                if (index == 0) {
+                  return OrdersHeader(
+                    orders: data.orders,
+                    filter: _filter,
+                    onFilter: (status) => setState(() => _filter = status),
+                    onCreate: () => _edit(data),
+                    onSuppliers: () => showSuppliersDialog(context),
+                    onMeasures: () => showMeasuresDialog(context),
+                  );
+                }
                 if (orders.isEmpty) {
-                  return const AppEmptyState(
+                  return AppEmptyState(
                     icon: Icons.receipt_long_outlined,
                     title: 'No hay pedidos.',
-                    message: 'Crea uno con «Nuevo pedido».',
+                    message: mobile
+                        ? 'Crea uno con «+».'
+                        : 'Crea uno con «Nuevo pedido».',
                   );
                 }
                 final order = orders[index - 1];
@@ -246,6 +216,16 @@ class _OrdersTabState extends State<OrdersTab> {
                 );
               },
             ),
+          );
+          if (!mobile) return list;
+          return Scaffold(
+            backgroundColor: Colors.transparent,
+            floatingActionButton: FloatingActionButton(
+              tooltip: 'Nuevo pedido',
+              onPressed: () => _edit(data),
+              child: const Icon(Icons.add),
+            ),
+            body: list,
           );
         },
       );

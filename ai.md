@@ -569,6 +569,9 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   pedido» (`receive_order_screen.dart`) guarda cada marca al momento y, al
   finalizar, lo no marcado pasa a un pedido nuevo por confirmar. El PDF usa las
   fuentes estándar (solo Latin-1): pasa los textos por `pdfSafeText`.
+  En móvil la interfaz se reduce a lo esencial: filtros en una línea, «+»
+  flotante, tarjetas con una sola acción visible y el resto en menús ⋮; en el
+  editor cada producto es una línea hasta que se añade.
 - **Paleta de colores** (`widgets/palette_picker.dart`): `PaletteTile` en Cuenta
   y `PaletteButton` para barras de acciones abren `showPalettePicker`, que
   actualiza `selectedPalette` (`theme.dart`).

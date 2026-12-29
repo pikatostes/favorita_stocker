@@ -6,6 +6,7 @@ import 'package:stock_bar/orders.dart';
 import 'package:stock_bar/screens/admin/orders/order_card.dart';
 import 'package:stock_bar/screens/admin/orders/order_editor_screen.dart';
 import 'package:stock_bar/screens/admin/orders/order_settings_dialogs.dart';
+import 'package:stock_bar/screens/admin/orders/orders_header.dart';
 import 'package:stock_bar/screens/admin/orders/receive_order_screen.dart';
 import 'package:stock_bar/shifts.dart';
 
@@ -42,15 +43,19 @@ PurchaseOrder _order(OrderStatus status, {Floor? floor}) => PurchaseOrder(
       ],
     );
 
-void _mobile(WidgetTester tester) {
-  tester.view.physicalSize = const Size(360, 1200);
+void _mobile(WidgetTester tester, {double width = 360}) {
+  tester.view.physicalSize = Size(width, 1200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 }
 
 /// Abre [page] sobre otra pantalla y devuelve los resultados al cerrarse.
-Future<List<Object?>> _open(WidgetTester tester, Widget page) async {
-  _mobile(tester);
+Future<List<Object?>> _open(
+  WidgetTester tester,
+  Widget page, {
+  double width = 360,
+}) async {
+  _mobile(tester, width: width);
   final results = <Object?>[];
   await tester.pumpWidget(
     MaterialApp(
@@ -100,7 +105,7 @@ void main() {
     setUp(() => saved = []);
 
     testWidgets('guarda cantidad, unidad y proveedor', (tester) async {
-      final results = await _open(tester, editor());
+      final results = await _open(tester, editor(), width: 1000);
       final save = find.byKey(const ValueKey('save-order'));
       expect(tester.widget<FilledButton>(save).onPressed, isNull);
 
@@ -167,9 +172,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Última noche'));
       await tester.pumpAndSettle();
-      final terrace = find.byKey(const ValueKey('order-floor-terraza'));
-      await tester.ensureVisible(terrace);
-      await tester.tap(terrace);
+      await tester.tap(find.byKey(const ValueKey('order-floor')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Terraza').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('Stock terraza: 7 uds'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('save-order')));
@@ -180,6 +185,41 @@ void main() {
         saved.single.lines.map((l) => (l.productId, l.quantity)),
         [(1, 3), (2, 1)],
       );
+    });
+
+    testWidgets('en móvil el producto se despliega al añadirlo', (
+      tester,
+    ) async {
+      await _open(tester, editor());
+      Finder field(int id) =>
+          find.descendant(of: _row(id), matching: find.byType(TextField));
+      expect(field(1), findsNothing);
+      expect(find.text('Notas (opcional)'), findsNothing);
+
+      await tester.tap(find.byTooltip('Añadir Cruzcampo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Añadidos'));
+      await tester.pumpAndSettle();
+      // Vaciar el campo para escribir otra cantidad no lo hace desaparecer.
+      await tester.enterText(field(1), '');
+      await tester.pumpAndSettle();
+      await tester.enterText(field(1), '3');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Más opciones'));
+      await tester.pumpAndSettle();
+      expect(find.text('Exportar a PDF'), findsOneWidget);
+      await tester.tap(find.text('Añadir nota'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Notas (opcional)'),
+        'Por la mañana',
+      );
+      await tester.tap(find.byKey(const ValueKey('save-order')));
+      await tester.pumpAndSettle();
+      expect(saved.single.lines.single.quantity, 3);
+      expect(saved.single.notes, 'Por la mañana');
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('pide confirmación al salir con cambios', (tester) async {
@@ -279,8 +319,95 @@ void main() {
     );
   });
 
-  testWidgets('cada estado ofrece solo sus acciones', (tester) async {
+  testWidgets('en móvil solo se ve la acción principal de cada estado', (
+    tester,
+  ) async {
     _mobile(tester);
+    for (final (status, primary, menu) in [
+      (
+        OrderStatus.pending,
+        'Confirmar',
+        ['Editar', 'Exportar a PDF', 'Exportar a PNG', 'Eliminar'],
+      ),
+      (
+        OrderStatus.confirmed,
+        'Recibir pedido',
+        ['Exportar a PDF', 'Exportar a PNG', 'Eliminar'],
+      ),
+      (OrderStatus.received, null, ['Exportar a PDF', 'Exportar a PNG']),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OrderCard(
+              key: ValueKey(status),
+              order: _order(status),
+              onEdit: () {},
+              onConfirm: () {},
+              onReceive: () {},
+              onDelete: () {},
+            ),
+          ),
+        ),
+      );
+      final buttons = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byType(TextButton),
+              matching: find.byType(Text),
+            ),
+          )
+          .map((text) => text.data);
+      expect(buttons, [if (primary != null) primary]);
+      expect(find.text('Editar'), findsNothing);
+
+      await tester.tap(find.byTooltip('Más opciones'));
+      await tester.pumpAndSettle();
+      for (final option in ['Editar', 'Exportar a PDF', 'Eliminar']) {
+        expect(
+          find.text(option),
+          menu.contains(option) ? findsOneWidget : findsNothing,
+          reason: '$status: $option',
+        );
+      }
+      await tester.tapAt(const Offset(5, 1100));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('la cabecera en móvil agrupa la gestión en un menú', (
+    tester,
+  ) async {
+    _mobile(tester);
+    var suppliers = 0;
+    OrderStatus? filter;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OrdersHeader(
+            orders: [_order(OrderStatus.pending)],
+            filter: null,
+            onFilter: (status) => filter = status,
+            onCreate: () {},
+            onSuppliers: () => suppliers++,
+            onMeasures: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Nuevo pedido'), findsNothing);
+    await tester.tap(find.text('Por confirmar'));
+    expect(filter, OrderStatus.pending);
+    await tester.tap(find.byTooltip('Proveedores y unidades'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Proveedores'));
+    await tester.pumpAndSettle();
+    expect(suppliers, 1);
+  });
+
+  testWidgets('cada estado ofrece solo sus acciones', (tester) async {
+    _mobile(tester, width: 1000);
     const actions = [
       'Confirmar pedido',
       'Editar',

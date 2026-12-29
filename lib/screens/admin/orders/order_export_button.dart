@@ -7,6 +7,37 @@ import '../../../export/order_export.dart';
 import '../../../orders.dart';
 import '../../../widgets/app_ui.dart';
 
+/// Icono de cada formato en los menús.
+IconData orderExportIcon(OrderExportFormat format) => switch (format) {
+      OrderExportFormat.pdf => Icons.picture_as_pdf_outlined,
+      OrderExportFormat.png => Icons.image_outlined,
+    };
+
+/// Genera y entrega el archivo de [order]; si falla, avisa en pantalla.
+Future<void> exportOrder(
+  BuildContext context,
+  PurchaseOrder order,
+  OrderExportFormat format,
+) async {
+  final box = context.findRenderObject() as RenderBox?;
+  final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+  try {
+    await exportFile(
+      await buildOrderFile(order, format),
+      name: orderFileName(order, format),
+      mimeType: format.mimeType,
+      origin: origin,
+    );
+  } catch (error) {
+    if (!context.mounted) return;
+    showAppSnack(
+      context,
+      'No se pudo exportar el pedido: ${describeDbError(error)}',
+      tone: AppTone.danger,
+    );
+  }
+}
+
 /// Botón «Exportar» con la elección de formato (PDF o PNG).
 class OrderExportButton extends StatelessWidget {
   /// Pedido que se exporta, leído al elegir el formato. Con `null` el botón se
@@ -15,41 +46,13 @@ class OrderExportButton extends StatelessWidget {
 
   const OrderExportButton({super.key, required this.order});
 
-  Future<void> _export(BuildContext context, OrderExportFormat format) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final origin =
-        box == null ? null : box.localToGlobal(Offset.zero) & box.size;
-    try {
-      final current = order!();
-      final bytes = await buildOrderFile(current, format);
-      await exportFile(
-        bytes,
-        name: orderFileName(current, format),
-        mimeType: format.mimeType,
-        origin: origin,
-      );
-    } catch (error) {
-      if (!context.mounted) return;
-      showAppSnack(
-        context,
-        'No se pudo exportar el pedido: ${describeDbError(error)}',
-        tone: AppTone.danger,
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) => MenuAnchor(
         menuChildren: [
           for (final format in OrderExportFormat.values)
             MenuItemButton(
-              leadingIcon: Icon(
-                switch (format) {
-                  OrderExportFormat.pdf => Icons.picture_as_pdf_outlined,
-                  OrderExportFormat.png => Icons.image_outlined,
-                },
-              ),
-              onPressed: () => _export(context, format),
+              leadingIcon: Icon(orderExportIcon(format)),
+              onPressed: () => exportOrder(context, order!(), format),
               child: Text('Exportar a ${format.label}'),
             ),
         ],
