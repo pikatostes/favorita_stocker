@@ -197,7 +197,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
 
     final day = _selected;
     if (!Schedule.isOpen(day, data.special)) {
-      showAppSnack(context, 'El bar no abre el ${formatLongDate(day)}.');
+      showAppSnack(context, 'El local no abre el ${formatLongDate(day)}.');
       return;
     }
 

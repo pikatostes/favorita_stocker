@@ -29,7 +29,8 @@ type Payload = {
   surname?: string;
   password?: string;
   role?: 'admin' | 'employee' | 'bar_maintainer';
-  floor?: 'planta_baja' | 'karaoke' | 'terraza';
+  /** Clave de una planta del local (`floor.key`). */
+  floor?: string;
   job_position?: 'camarero' | 'manteni' | 'bar_maintainer' | null;
   active?: boolean;
   opener?: boolean;
@@ -69,10 +70,9 @@ function profileValues(payload: Payload): Record<string, string> {
 function memberValues(payload: Payload): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   if (payload.role !== undefined) values.role = payload.role;
+  // Sin planta, o si es de mantenimiento, la base de datos pone la principal.
   if (payload.floor !== undefined) values.floor = payload.floor;
   if (payload.job_position !== undefined) values.job_position = payload.job_position;
-  // El puesto de mantenimiento trabaja siempre en planta baja.
-  if (payload.job_position === 'manteni') values.floor = 'planta_baja';
   if (payload.active !== undefined) values.active = payload.active;
   if (payload.opener !== undefined) values.opener = payload.opener;
   if (payload.working_days !== undefined) values.working_days = payload.working_days;

@@ -441,7 +441,7 @@ class _PlanScreenState extends State<PlanScreen> {
                 isDense: true,
                 borderRadius: BorderRadius.circular(AppRadii.md),
                 items: [
-                  for (final floor in Floor.values)
+                  for (final floor in Floor.including([_floor]))
                     DropdownMenuItem(value: floor, child: Text(floor.label)),
                 ],
                 onChanged: (value) {

@@ -9,9 +9,8 @@
 
 `stock_bar` (repo `favorita_stocker`) es una app **Flutter** para locales de
 hostelería. Nació para La Favorita y ahora admite varios **establecimientos**,
-cada uno con su dueño, su equipo y sus datos (§6.2). Las plantas, los puestos,
-el calendario (viernes y sábado) y la marca siguen siendo los de La Favorita
-para todos: hacerlos configurables es la siguiente fase. Sirve para registrar el consumo de cada noche, **prever** qué reponer y **montar cajas/viajes**.
+cada uno con su dueño, su equipo y sus datos, sus plantas, su horario
+y su logotipo (§6.2). Los puestos de trabajo son un catálogo fijo común. Sirve para registrar el consumo de cada noche, **prever** qué reponer y **montar cajas/viajes**.
 
 - **Todo el código y los comentarios están en español.** Respeta ese idioma en
   comentarios, textos de UI, nombres de dominio y mensajes de error.
@@ -133,7 +132,7 @@ lib/
       users/user_form_dialog.dart  Alta/edición de usuario.
       users/user_info_dialog.dart  Ficha pública para empleados.
       users/user_summary.dart      employeeUserSummary.
-      positions/positions_tab.dart Catálogo fijo de puestos y plantas (admin).
+      positions/positions_tab.dart Catálogo fijo de puestos y plantas del local (admin).
     plan.dart            Pantalla "Montar cajas" (compartida por Lista y Calendario).
     cuenta.dart          "Cuenta": datos del usuario, foto de perfil, paleta y contraseña.
     incidents.dart       "Incidencias": listado, filtros, alta/edición y cambio de estado.
@@ -144,8 +143,9 @@ lib/
       admin.dart         "Admin": pestañas Calendario, Inventario, Pedidos e Incidencias.
       orders/            "Pedidos": listado, editor, recepción con checklist, proveedores y unidades de medida.
       calendario.dart    "Calendario": mes, días trabajados, excepciones, detalle del día y previsión.
-      inventario.dart    "Inventario": catálogo con stock general o de terraza (selector), alta/edición, ajuste manual y eliminación desde el menú de kebab.
+      inventario.dart    "Inventario": catálogo con stock general o propio de una planta (selector), alta/edición, ajuste manual y eliminación desde el menú de kebab.
       product_form_dialog.dart Diálogo y carga de opciones para alta/edición de producto.
+    venue_setup.dart     "Configurar local": logotipo, horario y plantas (admin).
   widgets/
     app_ui.dart          Componentes compartidos: AppSectionCard, MutedText, WarningLine, AppErrorState, AppStatsRow, snack y confirmación.
     shift_ui.dart        floorIcon, ShiftStatusChip y FloorShiftTabs (pestañas por planta).
@@ -190,9 +190,18 @@ test/                    Tests por módulo: models, planner, schedule, shifts, p
   muestra placeholder.
 
 ### Turnos (`shifts.dart`)
-- **`Floor`** = planta del local: `planta_baja`, `karaoke`, `terraza`.
+- **`VenueSetup`** (`venue_setup.dart`) = horario, plantas y logotipo del
+  establecimiento activo. Llega con la cuenta (`own_profile_view.setup`),
+  `AuthController` lo deja en `venueSetup` y de ahí leen `Floor` y `Schedule`.
+  Ese valor **no llega a los isolates** de `compute`: pásale lo que necesite.
+- **`Floor`** = planta del local. Es una clase, no un enum: `Floor.values` son
+  las que están en uso, `Floor.main` la principal (la primera) y
+  `Floor.withOwnStock` la que lleva stock propio. Se comparan por clave. Al
+  pintar datos guardados o un desplegable usa `Floor.including(...)`, que añade
+  las retiradas que aparezcan. `Floor.plantaBaja/karaoke/terraza` son solo los
+  valores por defecto (y los de los tests): no los uses en la app.
 - **`JobPosition`** = puesto habitual fijo: `camarero`, `manteni` o
-  `bar_maintainer`. Manteni trabaja siempre en planta baja
+  `bar_maintainer`. Manteni trabaja siempre en la planta principal
   (`AppUser.effectiveFloor`). `bar_maintainer` puede crear y gestionar tareas
   además del administrador.
 - **`UserRole`** = permiso de acceso: `admin`, `employee` o `bar_maintainer`.
@@ -204,7 +213,7 @@ test/                    Tests por módulo: models, planner, schedule, shifts, p
   (contraseña temporal) y `workingDays` (días de la semana en que puede
   trabajar; vacío = cualquiera, solo se usa al generar el horario).
   `AppUser.isMaintenance` es `jobPosition == JobPosition.manteni` y
-  `effectiveFloor` fuerza `planta_baja` en ese caso. `canManageTasks` es
+  `effectiveFloor` fuerza `Floor.main` en ese caso. `canManageTasks` es
   `role == admin || isBarMaintainer`.
 - **`Shift`** = turno de una noche: `date` (día de servicio `yyyy-MM-dd`),
   empleado, `position`/`positionName` (puesto del turno, editable), `floor`
@@ -215,9 +224,9 @@ test/                    Tests por módulo: models, planner, schedule, shifts, p
   duración, el descanso y las horas efectivas.
 - **`ShiftPlanConfig`** = estructura con la que se genera el mes: días
   (`weekdays`), horas de los tramos (`openingStart`, `openingEnd`, `closingEnd`),
-  `allowFullShifts`, `terraceFridayLate` y mínimos por planta (`minimums` →
-  `FloorMinimums(open, peak)`). Los valores por defecto reproducen el
-  comportamiento histórico. `validationError` explica por qué no se puede
+  `allowFullShifts`, `lateFloors` y los mínimos cambiados (`minimums`; el resto
+  salen de `Floor.minimums`). `ShiftPlanConfig.forVenue()` usa el horario del
+  local; el constructor, el histórico. `validationError` explica por qué no se puede
   generar con esa combinación.
 - `ShiftGenerator.generateMonth(month, employees, specialDays, config)` reparte
   los turnos (ver §7).
@@ -253,6 +262,13 @@ puede estar en varios. `profiles` guarda solo la persona y
 `active_establishment_id`, el local que usa ahora (el mismo en todos sus
 dispositivos). El resto de tablas de datos llevan `establishment_id`.
 
+**Configuración del local (migración 0032).** `establishment` guarda
+`open_weekdays`, `open_min`, `change_min`, `close_min`, `day_start_min` (antes
+de esa hora, todo es de la jornada anterior) y `logo_path` (bucket `logos`, o
+`asset:` si va dentro de la app). `floor` son sus plantas. Todo se cambia con
+`save_establishment_setup(setup)` y `set_establishment_logo(path)`; no hay
+escritura directa.
+
 Al añadir una tabla o una RPC:
 - Tabla: `establishment_id` NOT NULL con `default current_establishment_id()`,
   política RLS que lo compare y claves foráneas compuestas
@@ -269,8 +285,8 @@ Al añadir una tabla o una RPC:
   `subcategory_view`, `user_view`, `incident_view`.
 - `product` guarda referencias: `box_id`, `group_id`, `subcategory_id`, `image`,
   `deleted_at` (borrado lógico) y dos contadores de botellines:
-  `unit_in_stock` (stock general del local, que mueven las listas de planta baja
-  y karaoke) y `unit_in_terrace_stock` (stock propio de la terraza).
+  `unit_in_stock` (stock general) y `unit_in_terrace_stock` (stock de la planta con
+  `floor.own_stock`; el nombre viene de la terraza).
 - Las **botellas de alcohol** son productos con un `box_type` marcado con
   `is_bottle` («Botella», 1 ud/caja). Se guardan en la categoría `Alcohol`: el
   **grupo** es el tipo de bebida (`Ron`, `Whisky`, `Ginebra`, `Vodka`, `Licor`,
@@ -279,15 +295,17 @@ Al añadir una tabla o una RPC:
   cualquier producto en Lista e Inventario, pero `Planner` y `Predictor` las
   ignoran: no generan cajas, viajes ni previsión.
 - `consumption` = una fila por (noche, producto); `night` marca qué noches y
-  plantas existen. Cada `night` tiene `floor` (`planta_baja`, `karaoke`,
-  `terraza`) y UNIQUE(`date`,`floor`): una lista independiente por planta y
+  plantas existen. Cada `night` tiene `floor` y UNIQUE(`date`,`floor`): una lista independiente por planta y
   noche. UNIQUE(`night_id`,`product_id`), `quantity >= 0`.
-- `floor` (`planta_baja`, `karaoke`, `terraza`) y `job_position` (`camarero`,
-  `manteni`) son catálogos fijos de solo lectura, comunes a todos los locales;
-  `establishment_member.floor` es NOT NULL con FK a `floor.key` y
+- `floor` (clave primaria `establishment_id`, `key`) son las plantas de cada
+  local: nombre, abreviatura, icono, orden, `own_stock` (una como mucho),
+  `late_weekdays` y personas mínimas. Con historial no se borran, se retiran
+  (`active = false`). `shift`, `night`, `incident`, `purchase_order` y
+  `establishment_member` las referencian con FK compuesta. `job_position`
+  (`camarero`, `manteni`…) es un catálogo fijo común a todos los locales;
   `establishment_member.job_position` es nullable con FK a
-  `job_position.key`. El trigger `enforce_maintenance_floor` fuerza
-  `floor = 'planta_baja'` cuando el puesto es `manteni`. `establishment_member`
+  `job_position.key`. El trigger `enforce_maintenance_floor` pone la
+  planta principal (`main_floor`) si el puesto es `manteni` o no hay planta. `establishment_member`
   guarda además `opener` y `working_days` (`"5,6"`; vacío = cualquiera), y
   `profiles`,
   `must_change_password` y `avatar_path` (ruta del objeto en el bucket
@@ -359,15 +377,15 @@ Al añadir una tabla o una RPC:
 - `adjust_product_stock(product_id, delta)`: ajuste manual del stock general
   (solo admin).
 - `adjust_product_terrace_stock(product_id, delta)`: igual, pero para el stock
-  propio de la terraza (`product.unit_in_terrace_stock`), que arranca en 0 y se
-  carga o corrige desde Inventario → Terraza.
+  propio de una planta (`product.unit_in_terrace_stock`), que arranca en 0 y se
+  carga o corrige desde Inventario.
 - `save_night(date, floor, items)`: sustituye la lista de esa noche y planta y
-  descuenta del stock solo la diferencia respecto a la lista anterior. Las
-  plantas del local (planta baja, karaoke) mueven `unit_in_stock`; la planta
-  Terraza mueve `unit_in_terrace_stock` y deja el general intacto. Las botellas
+  descuenta del stock solo la diferencia respecto a la lista anterior. La
+  planta con `own_stock` mueve `unit_in_terrace_stock` y deja el general
+  intacto; las demás mueven `unit_in_stock`. Las botellas
   de alcohol se guardan y descuentan igual que el resto de productos. Si el
   stock disponible no cubre la nueva lista, la RPC falla con «Stock insuficiente
-  para …» / «Stock insuficiente en terraza para …» y no se guarda nada.
+  para …» / «Stock insuficiente en Terraza para …» y no se guarda nada.
 - `finalize_night(date, floor)`: marca `night.finalized_at` para que la Lista
   deje de precargar esa jornada. No borra consumo ni mueve stock; `save_night`
   vuelve a poner `finalized_at = null` al guardar una lista nueva.
@@ -423,15 +441,17 @@ existentes.
 ## 7. Reglas de negocio
 
 ### Calendario (`schedule.dart`)
-- Abre **viernes y sábado** (`openWeekdays`); `openHour=16`, cierra a las 04:00.
+- Días y horas de `venueSetup` (minutos desde medianoche). Por defecto, viernes
+  y sábado de 16:00 a 04:00, con cambio de jornada a las 16:00. Puede cerrar el
+  mismo día o de madrugada: usa `isOpenNow`, `nextService` y `serviceDay`.
 - `serviceDay(now)`: la noche empieza a las 16:00 → a las 03:00 sigue siendo "ayer".
 - `isOpen(d, special)`: las excepciones (`SpecialDay`) mandan sobre el calendario.
 - `nextOpen(from, special)`, `fmt` (`yyyy-MM-dd`), `retentionLimit` (hoy − 2 años).
-- `peakHour=21` (de 21:00 a 04:00 hay más gente y personal).
+- `Schedule.peakMin` es el cambio de turno: desde ahí hay más gente y personal.
 
 ### Previsión (`prediction.dart`, `Predictor.forecast(target)`)
 1. **Base**: media ponderada de las últimas 8 noches comparables (`maxNights=8`,
-   decaimiento `decay=0.85`; si el objetivo es viernes/sábado, solo esas; si no hay, cualquiera).
+   decaimiento `decay=0.85`; si el objetivo es un día habitual de apertura, solo las de ese día; si no hay, cualquiera).
 2. **Temporada**: factor que compara la época del objetivo con la época de las noches
    base en años anteriores (±21 días, mínimo 2 noches por ventana, ratio acotado a [0.5, 2.0]).
 3. **Margen** de seguridad `+10%`, redondeo hacia arriba.
@@ -469,39 +489,38 @@ montar cajas según ella.
   extra no se generan. El calendario, `schedule_dates` y `prediction` siguen
   usando `Schedule.openWeekdays`, así que generar otros días no cambia el día
   inicial del calendario.
-- **Tramos**: `openingStart` (16:00), `openingEnd` (21:00) y `closingEnd`
-  (04:00). Si `closingEnd < openingEnd`, el segundo tramo termina al día
+- **Tramos**: `openingStart`, `openingEnd` y `closingEnd`, por defecto los del
+  local. Si `closingEnd < openingEnd`, el segundo tramo termina al día
   siguiente. Se generan tres tipos de turno: apertura (`openingStart`–`openingEnd`),
   segundo (`openingEnd`–`closingEnd`) y completo (`openingStart`–`closingEnd`)
   cuando hace falta cubrir ambos tramos. El generador crea un turno por empleado
   y noche (no crea turnos partidos). La asignación manual desde Horario sí
   permite que una misma persona tenga varios turnos en la noche si no se solapan.
-- **Descanso** solo si se entra antes de las 21:00: >8 h → 40 min; >6 h →
+- **Descanso** solo si se entra antes del cambio de turno del local: >8 h → 40 min; >6 h →
   25 min. Se guarda en `shift.break_min` y no se cuenta como trabajado.
-- **Terraza**: `terraceFridayLate` (activo por defecto) hace que los **viernes**
-  la terraza empiece directamente en el segundo tramo (`openingEnd`), sin turno
-  en la apertura. Si se desactiva, la terraza se trata como cualquier planta.
-- **Mínimos de cobertura**: `minimums` guarda `FloorMinimums(open, peak)` por
-  planta. Por defecto 1/1 en planta baja y karaoke, y 2/2 en terraza. Un turno
+- **Plantas que entran más tarde**: con `lateFloors` (activo por defecto), una
+  planta empieza directamente en el segundo tramo (`openingEnd`) los días de su
+  `lateWeekdays` (la terraza de La Favorita, los viernes).
+- **Mínimos de cobertura**: `FloorMinimums(open, peak)` de cada planta, que se
+  pueden cambiar para un horario concreto con `minimums`. Un turno
   completo cuenta para los dos tramos. Si faltan empleados, se programa a todos
   los disponibles y la planta puede quedar incompleta.
 - **Turnos completos**: `allowFullShifts` (activo por defecto). Si se desactiva,
   nunca se genera el turno completo; con una sola persona disponible en una
   planta se le pone en la apertura si puede abrir y, si no, en el segundo turno.
 - **Validación**: `ShiftPlanConfig.validationError` impide generar (lista de
-  días vacía, apertura igual o posterior al cambio de turno, cierre igual al
-  cambio). El botón «Generar horario» queda deshabilitado y
+  días vacía, horas repetidas o fuera de orden; ver `shiftOrderError`). El botón «Generar horario» queda deshabilitado y
   `ShiftGenerator.generateMonth` devuelve una lista vacía.
 - **Planta y puesto**: el generador agrupa a cada empleado por su planta
-  habitual (`AppUser.effectiveFloor`, que fuerza planta baja para `manteni`) y
+  habitual (`AppUser.effectiveFloor`, que fuerza la principal para `manteni`) y
   copia su puesto habitual a `shift.position`/`shift.position_name`. La nota del
   puesto ya no se copia al turno. Planta y puesto del turno se pueden cambiar
   después desde el diálogo de edición.
 - **Equidad por planta**: dentro de cada `Floor` se ordenan los empleados por
   horas acumuladas del mes y los turnos más largos (completo > segundo >
   apertura) van a quien lleva menos. Si una planta tiene una sola persona, esa
-  persona cubre la noche completa (o el segundo tramo si es la terraza de un
-  viernes con `terraceFridayLate`) para no dejar la planta vacía. La equidad
+  persona cubre la noche completa (o el segundo tramo si ese día la
+  planta entra más tarde) para no dejar la planta vacía. La equidad
   global no se fuerza entre plantas con distinto número de personas.
 - **Disponibilidad**: un empleado solo entra en un día si `workingDays` está
   vacío o contiene el día de la semana de esa fecha.
@@ -509,7 +528,7 @@ montar cajas según ella.
   (apertura y completo) solo se asignan a empleados con `opener = true`. Los
   no-openers van siempre al segundo turno. Si una planta no tiene ningún opener
   disponible esa noche, **no se programa** (el hueco queda visible en el
-  calendario); en la terraza de los viernes, que abre en `openingEnd`, basta con
+  calendario); en una planta que ese día abre en `openingEnd` basta con
   que haya un opener entre el personal programado.
 - `ShiftGenerator` usa el **día de servicio** (`Schedule.fmt`) y recorre el mes
   por componentes, no con `Duration(days: 1)`, para no perder el último día en
@@ -585,10 +604,10 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   eligiendo rol destinatario (puesto) y una o varias personas de ese rol, con
   prioridad, fecha límite, rutina y días de la semana (L M X J V S D). El resto
   del equipo ve solo las suyas y puede cambiar su estado.
-- **Inventario** (`screens/admin/inventario.dart`): catálogo con un selector
-  **General / Terraza** que cambia tanto el stock que se muestra como el que se
-  ajusta. El de terraza es independiente y solo lo mueven la lista de la planta
-  Terraza y ese ajuste manual. Cada producto tiene un menú de kebab con **Editar
+- **Inventario** (`screens/admin/inventario.dart`): catálogo. Si una planta
+  lleva stock propio hay un selector **General / esa planta** que cambia tanto el
+  stock que se muestra como el que se ajusta. El suyo es independiente: lo mueven
+  su lista, sus pedidos y ese ajuste manual. Cada producto tiene un menú de kebab con **Editar
   producto**, **Editar stock** (diálogo por cajas/unidades o botellas) y
   **Eliminar producto**; el alta se hace con el botón `+`. Las botellas viven en
   la pestaña **Alcohol**, agrupadas por tipo (Ron, Whisky…) y con la marca como
@@ -598,7 +617,7 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   cada producto se elige la unidad de medida y luego la cantidad, y «Añadir lo
   consumido» propone cantidades (redondeadas hacia arriba) desde la última
   noche, 7 o 30 días. El pedido puede ser para una planta: el consumo se filtra
-  por ella y, en terraza, se muestra y se suma su stock propio. Se puede exportar a PDF o PNG sin guardar. «Recibir
+  por ella y, si lleva stock propio, se muestra y se suma el suyo. Se puede exportar a PDF o PNG sin guardar. «Recibir
   pedido» (`receive_order_screen.dart`) guarda cada marca al momento y, al
   finalizar, lo no marcado pasa a un pedido nuevo por confirmar. El PDF usa las
   fuentes estándar (solo Latin-1): pasa los textos por `pdfSafeText`.
@@ -792,7 +811,7 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   El diálogo es dueño de sus `TextEditingController` y los destruye en `dispose`
   (no destruirlos antes de que el diálogo se desmonte: provocaba `_dependents.isEmpty`).
 - **Lista por planta** (`screens/registro.dart`): un selector `Planta` permite
-  crear o consultar la lista de planta baja, karaoke o terraza para la fecha de
+  crear o consultar la lista de cada planta para la fecha de
   servicio elegida. Al cambiar de planta se carga su lista guardada (o una
   lista vacía) y al guardar se sustituye solo la de esa planta. La RPC descuenta
   del stock solo la diferencia respecto a la lista anterior; si falta stock, el
@@ -804,8 +823,7 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   guardan como unidades sueltas, igual que cualquier producto de 1 ud/caja.
 
   Las cantidades están **limitadas por el stock de la planta**: el máximo de
-  unidades de un producto es su stock (general en planta baja/karaoke, propio en
-  terraza) más lo que ya consumía la lista guardada de esa misma noche, porque
+  unidades de un producto es su stock (el general o el propio de la planta) más lo que ya consumía la lista guardada de esa misma noche, porque
   la RPC devuelve ese consumo antes de descontar la lista nueva
   (`Product.maxUnitsForFloor`). El subtítulo muestra «Máx. N»; los productos sin
   stock aparecen atenuados con «Sin stock» y sin controles, y un grupo se
@@ -850,6 +868,7 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `inventario_test.dart` | Stock en cajas completas + unidades sueltas, agrupación de variantes y `SpecialDay` boolean/entero. |
 | `planner_test.dart` | Cajas dedicadas/mezcladas, relleno de huecos con botellines compatibles (mismo tamaño o mayor), reparto en viajes y exclusión de botellas. |
 | `schedule_test.dart` | Formato, `serviceDay`, apertura y excepciones, `nextOpen`, retención. |
+| `venue_setup_test.dart` | Plantas y horario por local (de día y de noche), generador con ellos, logotipo de respaldo y pantalla de configuración. |
 | `shifts_test.dart` | Duración, descansos, reparto por planta, equidad, cierres, notas, plantas, `ShiftPlanConfig` y generación configurable. |
 | `plan_config_dialog_test.dart` | Card de configuración: valores por defecto, vista previa, días, mínimos, turnos completos y aviso de borrado. |
 | `product_entries_test.dart` | Agrupación, etiquetas, orden, imágenes. |

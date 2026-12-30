@@ -4,7 +4,8 @@ import '../../../app_design.dart';
 import '../../../shifts.dart';
 import '../../../widgets/shift_ui.dart';
 
-/// Pestaña Puestos: catálogo fijo de puestos y plantas del local.
+/// Pestaña Puestos: catálogo fijo de puestos y las plantas del local, que se
+/// cambian en la configuración del establecimiento.
 ///
 /// Los puestos no se crean ni se borran desde la app: existen `camarero`,
 /// `manteni` y `bar_maintainer`. La planta habitual de cada persona se elige en
@@ -15,8 +16,8 @@ class PositionsTab extends StatelessWidget {
   static String _positionDescription(JobPosition position) =>
       switch (position) {
         JobPosition.camarero => 'Atiende las mesas y el servicio de barra.',
-        JobPosition.manteni =>
-          'Tareas de mantenimiento. Siempre se asigna a planta baja.',
+        JobPosition.manteni => 'Tareas de mantenimiento. Siempre se asigna a '
+            '${Floor.main.label}.',
         JobPosition.barMaintainer => 'Organiza y mantiene las tareas del bar.',
       };
 
@@ -26,11 +27,17 @@ class PositionsTab extends StatelessWidget {
         JobPosition.barMaintainer => Icons.assignment_ind_outlined,
       };
 
-  static String _floorDescription(Floor floor) => switch (floor) {
-        Floor.plantaBaja => 'Barra, mesas y mantenimiento.',
-        Floor.karaoke => 'Sala de karaoke.',
-        Floor.terraza => 'Zona exterior.',
-      };
+  static String _floorDescription(Floor floor) {
+    final late = floor.lateWeekdays.toList()..sort();
+    return [
+      if (floor == Floor.main) 'Principal: incluye mantenimiento.',
+      'Mínimo ${floor.minimums.open} al abrir y ${floor.minimums.peak} en el '
+          'segundo turno.',
+      if (floor.ownStock) 'Stock propio.',
+      if (late.isNotEmpty)
+        'Entra más tarde: ${late.map(weekdayShort).join(', ')}.',
+    ].join(' ');
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -65,7 +72,8 @@ class PositionsTab extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             Text(
               'Al generar el horario, cada persona se asigna primero a su '
-              'planta habitual. Manteni siempre trabaja en planta baja.',
+              'planta habitual. Las plantas se cambian en Cuenta → '
+              'Configurar local.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpacing.lg),

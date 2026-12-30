@@ -3,11 +3,11 @@ import '../../../shifts.dart';
 
 /// Convierte una hora a un eje continuo de la noche.
 ///
-/// La madrugada (antes de [Schedule.openHour]) pertenece al día siguiente, así
+/// La madrugada (antes de [Schedule.dayStartMin]) pertenece al día siguiente, así
 /// que se suma un día para poder comparar franjas que cruzan medianoche sin
 /// que un turno de 23:00–04:00 parezca no solaparse con uno de 02:00–03:00.
 int nightAxisMinute(int minute) =>
-    minute < Schedule.openHour * 60 ? minute + 24 * 60 : minute;
+    minute < Schedule.dayStartMin ? minute + 24 * 60 : minute;
 
 /// ¿Se solapan dos franjas horarias?
 ///

@@ -175,8 +175,8 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> {
               contentPadding: EdgeInsets.zero,
               value: _addStock,
               title: Text(
-                widget.order.isTerrace
-                    ? 'Sumar lo recibido al stock de terraza'
+                widget.order.toOwnStock
+                    ? 'Sumar lo recibido al stock de ${widget.order.floorLabel}'
                     : 'Sumar lo recibido al stock general',
               ),
               subtitle: mobile

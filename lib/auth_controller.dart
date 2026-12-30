@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'db.dart';
 import 'notifications.dart';
 import 'shifts.dart';
+import 'venue_setup.dart';
 
 /// Estado global de la sesión. La pantalla raíz escucha este controlador para
 /// mostrar el login, el cambio de contraseña obligatorio o la aplicación.
@@ -32,7 +33,7 @@ class AuthController extends ChangeNotifier {
   Future<void> restore() async {
     _authSubscription ??= Db.i.signedOut.listen((signedOut) {
       if (!signedOut || _user == null) return;
-      _user = null;
+      _setUser(null);
       _unwatch();
       NotificationsController.i.stop();
       unawaited(Db.i.disconnectRealtime());
@@ -43,20 +44,27 @@ class AuthController extends ChangeNotifier {
     if (restored != null) {
       await _enter(restored);
     } else {
-      _user = null;
+      _setUser(null);
     }
     notifyListeners();
   }
 
-  Future<void> _enter(AppUser user) async {
+  /// Cambia la cuenta y, con ella, las plantas, el horario y el logotipo que
+  /// usa toda la app.
+  void _setUser(AppUser? user) {
     _user = user;
+    venueSetup.value = user?.setup ?? VenueSetup(name: user?.establishmentName);
+  }
+
+  Future<void> _enter(AppUser user) async {
+    _setUser(user);
     NotificationsController.i.start(user);
     // Cargar los avisos guardados antes de abrir Realtime: así `Db` sabe si
     // debe escuchar `notification` o el modo de respaldo.
     await NotificationsController.i.refresh();
     await Db.i.connectRealtime();
     _stopWatching ??= Db.i.watchTables(
-      const {'profiles', 'establishment_member'},
+      const {'profiles', 'establishment_member', 'floor'},
       () => unawaited(_syncOwnUser()),
     );
   }
@@ -91,10 +99,16 @@ class AuthController extends ChangeNotifier {
       Db.i.clearCache();
       NotificationsController.i.stop();
     }
-    _user = updated;
+    final previousSetup = venueSetup.value;
+    _setUser(updated);
     NotificationsController.i.start(updated);
     await NotificationsController.i.refresh();
     notifyListeners();
+    // Lo que hay en pantalla lleva las plantas y horas anteriores.
+    if (updated.establishmentId == previous.establishmentId &&
+        venueSetup.value != previousSetup) {
+      Db.i.reloadAll();
+    }
   }
 
   /// Ejecuta [action] (crear, unirse, cambiar o renombrar un establecimiento) y
@@ -203,7 +217,7 @@ class AuthController extends ChangeNotifier {
     _unwatch();
     await NotificationsController.i.forgetThisDevice();
     await Db.i.logout();
-    _user = null;
+    _setUser(null);
     NotificationsController.i.stop();
     notifyListeners();
   }

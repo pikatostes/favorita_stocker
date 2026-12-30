@@ -39,7 +39,7 @@ class CalendarioScreen extends StatefulWidget {
 class _CalendarioScreenState extends State<CalendarioScreen> {
   late DateTime _selected = Schedule.day(widget.initialDay ?? DateTime.now());
   late DateTime _month = DateTime(_selected.year, _selected.month);
-  Floor _floor = Floor.plantaBaja;
+  Floor _floor = Floor.main;
   late Future<_CalData> _future = _load();
   late final VoidCallback _stopWatching;
 
@@ -211,7 +211,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   // ---------- Detalle del día ----------
 
   /// Selector para consultar la lista de cada planta en el día elegido.
-  Widget _floorSelector() => SizedBox(
+  Widget _floorSelector(Iterable<Floor> withLists) => SizedBox(
         width: 200,
         child: DropdownButtonFormField<Floor>(
           initialValue: _floor,
@@ -222,7 +222,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
             border: OutlineInputBorder(),
           ),
           items: [
-            for (final floor in Floor.values)
+            for (final floor in Floor.including([_floor, ...withLists]))
               DropdownMenuItem(value: floor, child: Text(floor.label)),
           ],
           onChanged: (value) {
@@ -271,7 +271,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                   ? theme.textTheme.titleLarge
                   : theme.textTheme.titleMedium),
           SizedBox(height: wideStyle ? 12 : 8),
-          _floorSelector(),
+          _floorSelector(byFloor?.keys ?? const []),
           SizedBox(height: wideStyle ? 12 : 8),
           Wrap(spacing: 8, children: [
             Chip(

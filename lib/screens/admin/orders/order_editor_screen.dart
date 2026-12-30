@@ -381,7 +381,7 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
         isExpanded: true,
         decoration: const InputDecoration(labelText: 'Para'),
         items: [
-          for (final floor in [null, ...Floor.values])
+          for (final floor in [null, ...Floor.including([_floor])])
             DropdownMenuItem(
               value: floor,
               child: Text(
@@ -452,7 +452,7 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.xs,
               children: [
-                for (final floor in [null, ...Floor.values])
+                for (final floor in [null, ...Floor.including([_floor])])
                   ChoiceChip(
                     key: ValueKey('order-floor-${floor?.db ?? 'todas'}'),
                     avatar: Icon(
@@ -588,7 +588,7 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
               return _ProductRow(
                 key: ValueKey('order-product-$id'),
                 product: product,
-                terrace: _floor == Floor.terraza,
+                ownStockFloor: (_floor?.ownStock ?? false) ? _floor : null,
                 measures: widget.measures,
                 measure: _measures[id],
                 quantity: _quantities[id] ?? 0,
@@ -630,8 +630,8 @@ class _OrderEditorScreenState extends State<OrderEditorScreen> {
 class _ProductRow extends StatelessWidget {
   final Product product;
 
-  /// Muestra el stock de la terraza en lugar del general.
-  final bool terrace;
+  /// Planta cuyo stock propio se muestra en lugar del general.
+  final Floor? ownStockFloor;
   final List<MeasureUnit> measures;
   final MeasureUnit? measure;
   final int quantity;
@@ -647,7 +647,7 @@ class _ProductRow extends StatelessWidget {
   const _ProductRow({
     super.key,
     required this.product,
-    required this.terrace,
+    required this.ownStockFloor,
     required this.measures,
     required this.measure,
     required this.quantity,
@@ -664,8 +664,8 @@ class _ProductRow extends StatelessWidget {
     final theme = Theme.of(context);
     final factor = measure?.factor ?? 1;
     final details = [
-      '${terrace ? 'Stock terraza' : 'Stock'}: '
-          '${product.stockForFloor(terrace: terrace)} uds',
+      '${ownStockFloor == null ? 'Stock' : 'Stock ${ownStockFloor!.label}'}: '
+          '${product.stockForFloor(terrace: ownStockFloor != null)} uds',
       if (consumed != null) 'Consumido: $consumed uds',
       if (quantity > 0 && factor > 1) 'Pides ${quantity * factor} uds',
     ];

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_design.dart';
 import '../shifts.dart';
+import '../venue_setup.dart';
 import 'app_logo.dart';
 import 'retro_art.dart';
 import 'user_avatar.dart';
@@ -318,7 +319,7 @@ class _SidebarHeader extends StatelessWidget {
             Expanded(
               child: Center(
                 child: Tooltip(
-                  message: 'La Favorita',
+                  message: venueSetup.value.name ?? appName,
                   child: Container(
                     width: 40,
                     height: 40,

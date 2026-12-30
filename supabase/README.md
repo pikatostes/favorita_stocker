@@ -72,6 +72,12 @@ Después, en el mismo orden por nombre de archivo:
 - `20261230000100_establishments.sql` — varios establecimientos: tablas
   `establishment` y `establishment_member`, y `establishment_id` en todas las
   tablas de datos. Lo existente pasa a «La Favorita». Ver el apartado siguiente.
+- `20261231000100_establishment_setup.sql` — plantas, horario y logotipo de cada
+  establecimiento: `floor` pasa a ser por local, columnas de horario y
+  `logo_path` en `establishment`, bucket público `logos` y las RPC
+  `save_establishment_setup` y `set_establishment_logo`. Los locales que ya
+  existen conservan sus tres plantas y su horario. Ejecútala **entera** y antes
+  de publicar la app; después vuelve a desplegar `admin-users`.
 
 ### Pasar una instalación existente a varios establecimientos
 

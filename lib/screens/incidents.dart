@@ -127,7 +127,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
   }
 
   Floor get _defaultFloor =>
-      _floor ?? AuthController.i.user?.effectiveFloor ?? Floor.plantaBaja;
+      _floor ?? AuthController.i.user?.effectiveFloor ?? Floor.main;
 
   Future<void> _openForm([Incident? incident]) async {
     final result = await showDialog<Incident>(
@@ -220,7 +220,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
             value: null,
             child: Text('Todas las plantas'),
           ),
-          for (final floor in Floor.values)
+          for (final floor in Floor.including([_floor]))
             DropdownMenuItem<Floor?>(
               value: floor,
               child: Text(floor.label),
@@ -817,7 +817,7 @@ class _IncidentDialogState extends State<_IncidentDialog> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Planta'),
                   items: [
-                    for (final floor in Floor.values)
+                    for (final floor in Floor.including([_floor]))
                       DropdownMenuItem(
                         value: floor,
                         child: Row(

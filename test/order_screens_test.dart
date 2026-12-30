@@ -176,7 +176,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Terraza').last);
       await tester.pumpAndSettle();
-      expect(find.textContaining('Stock terraza: 7 uds'), findsOneWidget);
+      expect(find.textContaining('Stock Terraza: 7 uds'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('save-order')));
       await tester.pumpAndSettle();
 
@@ -314,7 +314,7 @@ void main() {
     );
     expect(find.text('Muñoz · Terraza'), findsOneWidget);
     expect(
-      find.text('Sumar lo recibido al stock de terraza'),
+      find.text('Sumar lo recibido al stock de Terraza'),
       findsOneWidget,
     );
   });

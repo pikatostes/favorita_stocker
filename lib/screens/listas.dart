@@ -10,6 +10,7 @@ import '../schedule.dart';
 import '../shifts.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/shift_ui.dart';
 import 'plan.dart';
 import 'registro.dart';
 
@@ -119,7 +120,7 @@ class _ListasScreenState extends State<ListasScreen> {
   /// mismo o, si no hay ninguno, la planta habitual del perfil.
   Future<Floor> _defaultFloor(String date) async {
     final user = AuthController.i.user;
-    if (user == null) return Floor.plantaBaja;
+    if (user == null) return Floor.main;
     final fallback = user.effectiveFloor;
     if (user.id == null) return fallback;
     try {
@@ -310,11 +311,7 @@ class _ListasScreenState extends State<ListasScreen> {
   Widget _floorSection(Floor floor, List<NightList> lists) {
     final units = lists.fold<int>(0, (total, list) => total + list.units);
     return AppSectionCard(
-      icon: switch (floor) {
-        Floor.plantaBaja => Icons.storefront_outlined,
-        Floor.karaoke => Icons.mic_external_on_outlined,
-        Floor.terraza => Icons.deck_outlined,
-      },
+      icon: floorIcon(floor),
       title: floor.label,
       trailing: StatusPill(
         label: '${lists.length} ${lists.length == 1 ? 'lista' : 'listas'} · '
@@ -337,7 +334,7 @@ class _ListasScreenState extends State<ListasScreen> {
       grouped.putIfAbsent(list.floor, () => []).add(list);
     }
     final sections = [
-      for (final floor in Floor.values)
+      for (final floor in Floor.including(grouped.keys))
         if (grouped[floor] != null) _floorSection(floor, grouped[floor]!),
     ];
 

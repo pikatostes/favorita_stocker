@@ -57,13 +57,10 @@ class HomeRepository {
 
     final special = await specialFuture;
     final serviceDay = Schedule.serviceDay(currentNow);
-    final serviceOpen = Schedule.isOpen(serviceDay, special);
-    final openNow = serviceOpen &&
-        (currentNow.hour >= Schedule.openHour ||
-            currentNow.hour < Schedule.closeHour);
-    final opensLaterToday =
-        Schedule.isOpen(today, special) && currentNow.hour < Schedule.openHour;
-    final nextOpen = Schedule.nextOpen(currentNow, special);
+    final openNow = Schedule.isOpenNow(currentNow, special);
+    final opensLaterToday = Schedule.isOpen(today, special) &&
+        Schedule.minuteOf(currentNow) < Schedule.openMin;
+    final nextOpen = Schedule.nextService(currentNow, special);
     final focusDay = openNow ? serviceDay : nextOpen;
 
     // El foco puede caer en otro mes (o en el anterior si estamos de
@@ -99,9 +96,10 @@ class HomeRepository {
     var myUpcoming = <Shift>[];
     var mySchedulePending = false;
     if (needsMyShifts) {
-      // Antes de las 04:00 seguimos en la noche de servicio anterior; a partir
+      // Antes del cierre seguimos en la noche de servicio anterior; a partir
       // de esa hora, el siguiente turno se busca desde el día natural de hoy.
-      final from = currentNow.hour < Schedule.closeHour
+      final from = Schedule.closesNextDay &&
+              Schedule.minuteOf(currentNow) < Schedule.closeMin
           ? Schedule.fmt(serviceDay)
           : Schedule.fmt(today);
       final mySource = <Shift>[

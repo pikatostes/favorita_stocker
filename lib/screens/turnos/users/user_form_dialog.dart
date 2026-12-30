@@ -29,7 +29,7 @@ class _UserFormDialogState extends State<UserFormDialog> {
   late final TextEditingController _email =
       TextEditingController(text: widget.user?.email ?? '');
   final _password = TextEditingController();
-  late Floor _floor = widget.user?.floor ?? Floor.plantaBaja;
+  late Floor _floor = widget.user?.floor ?? Floor.main;
   JobPosition? _jobPosition;
   late UserRole _accessRole = widget.user?.role ?? UserRole.employee;
   late bool _active = widget.user?.active ?? true;
@@ -37,18 +37,17 @@ class _UserFormDialogState extends State<UserFormDialog> {
   late final Set<int> _workingDays = {...?widget.user?.workingDays};
   bool _obscure = true;
 
-  /// El puesto de mantenimiento trabaja siempre en planta baja.
+  /// El puesto de mantenimiento trabaja siempre en la planta principal.
   bool get _isMaintenance => _jobPosition == JobPosition.manteni;
 
-  Floor get _effectiveFloor =>
-      _isMaintenance ? Floor.plantaBaja : _floor;
+  Floor get _effectiveFloor => _isMaintenance ? Floor.main : _floor;
 
   @override
   void initState() {
     super.initState();
     _jobPosition = widget.user?.jobPosition;
     if (_jobPosition == JobPosition.manteni) {
-      _floor = Floor.plantaBaja;
+      _floor = Floor.main;
     }
   }
 
@@ -184,7 +183,7 @@ class _UserFormDialogState extends State<UserFormDialog> {
                 onChanged: (value) => setState(() {
                   _jobPosition = value;
                   if (value == JobPosition.manteni) {
-                    _floor = Floor.plantaBaja;
+                    _floor = Floor.main;
                   }
                 }),
               ),
@@ -203,21 +202,21 @@ class _UserFormDialogState extends State<UserFormDialog> {
                 decoration: InputDecoration(
                   labelText: 'Planta habitual',
                   helperText: _isMaintenance
-                      ? 'Manteni trabaja siempre en planta baja.'
+                      ? 'Manteni trabaja siempre en ${Floor.main.label}.'
                       : null,
                 ),
                 items: [
-                  for (final floor in Floor.values)
+                  for (final floor in Floor.including([_effectiveFloor]))
                     DropdownMenuItem<Floor>(
                       value: floor,
-                      enabled: !_isMaintenance || floor == Floor.plantaBaja,
+                      enabled: !_isMaintenance || floor == Floor.main,
                       child: Text(floor.label),
                     ),
                 ],
                 onChanged: _isMaintenance
                     ? null
                     : (value) => setState(
-                          () => _floor = value ?? Floor.plantaBaja,
+                          () => _floor = value ?? Floor.main,
                         ),
               ),
               SwitchListTile(

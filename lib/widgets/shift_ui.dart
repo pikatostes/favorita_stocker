@@ -5,12 +5,25 @@ import '../shifts.dart';
 import 'app_ui.dart';
 import 'user_avatar.dart';
 
+/// Iconos que se pueden elegir para una planta, por su nombre en la base de
+/// datos.
+const Map<String, IconData> floorIcons = {
+  'storefront': Icons.storefront,
+  'restaurant': Icons.restaurant,
+  'local_bar': Icons.local_bar,
+  'coffee': Icons.coffee,
+  'deck': Icons.deck,
+  'mic': Icons.mic,
+  'nightlife': Icons.nightlife,
+  'sports_bar': Icons.sports_bar,
+  'weekend': Icons.weekend,
+  'kitchen': Icons.soup_kitchen,
+  'yard': Icons.yard,
+  'stairs': Icons.stairs,
+};
+
 /// Icono que representa una planta del local.
-IconData floorIcon(Floor floor) => switch (floor) {
-      Floor.plantaBaja => Icons.storefront,
-      Floor.karaoke => Icons.mic,
-      Floor.terraza => Icons.deck,
-    };
+IconData floorIcon(Floor floor) => floorIcons[floor.icon] ?? Icons.storefront;
 
 /// Etiqueta con el estado de un turno, con el color de su estado.
 class ShiftStatusChip extends StatelessWidget {
@@ -62,7 +75,7 @@ class DayStartLine extends StatelessWidget {
     final floors = start.shifts.map((shift) => shift.floor).toSet();
     return 'Primera entrada ${start.timeLabel} · '
         '${[
-      for (final floor in Floor.values)
+      for (final floor in Floor.including(floors))
         if (floors.contains(floor)) floor.label,
     ].join(', ')}';
   }
@@ -140,8 +153,9 @@ class FloorShiftTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final floors = Floor.including(shifts.map((shift) => shift.floor));
     return DefaultTabController(
-      length: Floor.values.length,
+      length: floors.length,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -151,7 +165,7 @@ class FloorShiftTabs extends StatelessWidget {
             labelPadding: const EdgeInsets.symmetric(horizontal: 10),
             indicatorSize: TabBarIndicatorSize.tab,
             tabs: [
-              for (final floor in Floor.values)
+              for (final floor in floors)
                 Tab(
                   height: 44,
                   child: Row(
@@ -176,7 +190,7 @@ class FloorShiftTabs extends StatelessWidget {
               return AnimatedBuilder(
                 animation: tabs,
                 builder: (context, _) {
-                  final floor = Floor.values[tabs.index];
+                  final floor = floors[tabs.index];
                   final floorShifts = shifts
                       .where((shift) => shift.floor == floor)
                       .toList(growable: false);

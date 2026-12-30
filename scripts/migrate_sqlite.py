@@ -33,7 +33,7 @@ DEFAULT_DB = ROOT / "privado" / "stock_bar.db"
 DEFAULT_JSON = ROOT / "privado" / "export.json"
 
 # Orden de inserción respetando las claves foráneas.
-# `floor` y `job_position` los siembra la migración; no se importan.
+# `job_position` lo siembra la migración y `floor`, `ensure_floors`.
 TABLES = [
     "category",
     "box_type",
@@ -332,6 +332,47 @@ def rest_upsert(base: str, key: str, table: str, payload: list[dict]) -> None:
     print(f"  {table:15} {len(payload):6} filas")
 
 
+def ensure_floors(base: str, key: str, establishment: int) -> None:
+    """Crea las plantas que usan los datos importados, delante de las demás.
+
+    La primera es la principal y tiene que ser la planta baja, como en origen.
+    Las que ya existen no se tocan.
+    """
+    status, body, _ = request(
+        f"{base}/rest/v1/floor?select=key,own_stock"
+        f"&establishment_id=eq.{establishment}",
+        "GET",
+        key,
+    )
+    if status >= 300:
+        raise SystemExit(f"Error leyendo floor ({status}): {body}")
+    existing = json.loads(body)
+    keys = {row["key"] for row in existing}
+    has_own_stock = any(row["own_stock"] for row in existing)
+    rest_upsert(
+        base,
+        key,
+        "floor",
+        [
+            {
+                "establishment_id": establishment,
+                "key": floor,
+                "name": name,
+                "short_name": short,
+                "icon": icon,
+                "position": position,
+                "own_stock": floor == "terraza" and not has_own_stock,
+            }
+            for floor, name, short, icon, position in (
+                ("planta_baja", "Planta baja", "P.B.", "storefront", -3),
+                ("karaoke", "Karaoke", "Kar.", "mic", -2),
+                ("terraza", "Terraza", "Terr.", "deck", -1),
+            )
+            if floor not in keys
+        ],
+    )
+
+
 def admin_request(
     base: str, key: str, path: str, body: object | None = None
 ) -> tuple[int, object]:
@@ -465,6 +506,7 @@ def push(json_path: Path, password: str, establishment: int) -> None:
         )
     owner_id = json.loads(owners)[0]["owner_id"]
     prepare_catalog(base, key, establishment)
+    ensure_floors(base, key, establishment)
 
     old_to_profile: dict[int, int] = {}
     members: list[dict] = []

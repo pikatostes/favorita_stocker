@@ -5,10 +5,12 @@ import '../../app_design.dart';
 import '../../db.dart';
 import '../../models.dart';
 import '../../product_entries.dart';
+import '../../shifts.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/app_ui.dart';
 import '../../widgets/product_catalog.dart';
 import '../../widgets/quantity_stepper.dart';
+import '../../widgets/shift_ui.dart';
 import 'product_form_dialog.dart';
 
 /// Listado de todo el catálogo con el stock disponible.
@@ -18,8 +20,8 @@ import 'product_form_dialog.dart';
 /// edita el producto, ajusta el stock o lo elimina desde el menú de kebab de
 /// cada fila (tanto en productos sueltos como en las variantes de un grupo).
 ///
-/// Un selector alterna entre el stock general del local y el de la terraza: la
-/// lista de la planta Terraza descuenta del suyo automáticamente.
+/// Si una planta lleva stock propio ([Floor.ownStock]), un selector alterna
+/// entre el general y el suyo: su lista descuenta de él automáticamente.
 class InventarioScreen extends StatefulWidget {
   /// Cuando se muestra dentro de [AdminScreen] no crea AppBar propia.
   final bool embedded;
@@ -38,8 +40,11 @@ class InventarioScreen extends StatefulWidget {
 }
 
 class _InventarioScreenState extends State<InventarioScreen> {
-  /// `false` = stock general; `true` = stock de la terraza.
-  bool _terrace = false;
+  bool _ownStock = false;
+
+  /// Planta cuyo stock propio se está viendo; `null` = stock general.
+  Floor? get _stockFloor => _ownStock ? Floor.withOwnStock : null;
+  bool get _terrace => _stockFloor != null;
   String? _cat; // categoría visible, para el alta de productos
 
   /// Alta (p == null) o edición de un producto.
@@ -91,7 +96,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
     final stock = _terrace ? p.unitInTerraceStock : p.unitInStock;
     final delta = await showDialog<int>(
       context: context,
-      builder: (_) => _StockDialog(product: p, stock: stock, terrace: _terrace),
+      builder: (_) => _StockDialog(product: p, stock: stock, floor: _stockFloor),
     );
     if (!mounted || delta == null || delta == 0 || p.id == null) return;
     try {
@@ -137,27 +142,29 @@ class _InventarioScreenState extends State<InventarioScreen> {
 
   Widget _header(BuildContext context, List<Product> products) {
     final theme = Theme.of(context);
+    final ownStockFloor = Floor.withOwnStock;
     final selector = SegmentedButton<bool>(
-      segments: const [
-        ButtonSegment(
+      segments: [
+        const ButtonSegment(
           value: false,
           icon: Icon(Icons.storefront_outlined),
           label: Text('General'),
         ),
-        ButtonSegment(
-          value: true,
-          icon: Icon(Icons.deck_outlined),
-          label: Text('Terraza'),
-        ),
+        if (ownStockFloor != null)
+          ButtonSegment(
+            value: true,
+            icon: Icon(floorIcon(ownStockFloor)),
+            label: Text(ownStockFloor.label),
+          ),
       ],
       selected: {_terrace},
       showSelectedIcon: false,
       onSelectionChanged: (selection) =>
-          setState(() => _terrace = selection.first),
+          setState(() => _ownStock = selection.first),
     );
     final summary = Text(
       '${formatCount(products.length, 'producto', 'productos')} · '
-      '${_terrace ? 'stock de terraza' : 'stock general'}'
+      '${_terrace ? 'stock de ${_stockFloor!.label}' : 'stock general'}'
       '${widget.readOnly ? '' : ' · usa ⋮ para editar, ajustar stock o eliminar'}',
       style: theme.textTheme.bodySmall?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
@@ -170,8 +177,10 @@ class _InventarioScreenState extends State<InventarioScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Align(alignment: Alignment.centerLeft, child: selector),
-            const SizedBox(height: AppSpacing.sm),
+            if (ownStockFloor != null) ...[
+              Align(alignment: Alignment.centerLeft, child: selector),
+              const SizedBox(height: AppSpacing.sm),
+            ],
             summary,
           ],
         ),
@@ -183,8 +192,10 @@ class _InventarioScreenState extends State<InventarioScreen> {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Row(
         children: [
-          selector,
-          const SizedBox(width: AppSpacing.lg),
+          if (ownStockFloor != null) ...[
+            selector,
+            const SizedBox(width: AppSpacing.lg),
+          ],
           Expanded(child: summary),
         ],
       ),
@@ -281,7 +292,7 @@ enum _ProductAction { edit, stock, delete }
 class _ProductActions extends StatelessWidget {
   final Product product;
 
-  /// `true` para mostrar el stock de la terraza.
+  /// `true` para mostrar el stock propio de una planta.
   final bool terrace;
 
   /// `true` para ocultar las acciones de administración.
@@ -397,13 +408,13 @@ class _StockDialog extends StatefulWidget {
   final Product product;
   final int stock;
 
-  /// `true` si el diálogo ajusta el stock de la terraza.
-  final bool terrace;
+  /// Planta cuyo stock propio se ajusta; `null` = stock general.
+  final Floor? floor;
 
   const _StockDialog({
     required this.product,
     required this.stock,
-    this.terrace = false,
+    this.floor,
   });
 
   @override
@@ -435,7 +446,7 @@ class _StockDialogState extends State<_StockDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final suffix = widget.terrace ? ' de terraza' : '';
+    final suffix = widget.floor == null ? '' : ' de ${widget.floor!.label}';
     final bottle = widget.product.isBottle;
     String units(int value) =>
         bottle ? '$value ${value == 1 ? 'botella' : 'botellas'}' : '$value uds';

@@ -114,8 +114,8 @@ void main() {
     expect(read(null).floor, isNull);
     expect(read(null).floorLabel, 'Todo el local');
     expect(read('terraza').floor, Floor.terraza);
-    expect(read('terraza').isTerrace, isTrue);
-    expect(read('karaoke').isTerrace, isFalse);
+    expect(read('terraza').toOwnStock, isTrue);
+    expect(read('karaoke').toOwnStock, isFalse);
   });
 
   test('consumo de la última noche o de todo el periodo', () {

@@ -11,6 +11,7 @@ import 'notifications.dart';
 import 'orders.dart';
 import 'schedule.dart';
 import 'shifts.dart';
+import 'venue_setup.dart';
 import 'tasks.dart';
 
 /// Convierte un error de la capa de datos en un texto para la UI.
@@ -105,6 +106,9 @@ class Db {
   /// Descarta todas las lecturas en memoria (por ejemplo, al cambiar de
   /// sesión, porque RLS puede devolver datos distintos).
   void clearCache() => _readCache.clear();
+
+  /// Descarta todo y avisa a todas las pantallas abiertas para que recarguen.
+  void reloadAll() => _changed();
 
   /// Invalida las lecturas de [tables] (o todas si se omite) para forzar una
   /// recarga manual, como el gesto de tirar para refrescar.
@@ -476,7 +480,8 @@ class Db {
   /// Suma [delta] unidades al stock de un producto (negativo para quitarlas) y
   /// devuelve el stock resultante.
   ///
-  /// Con [terrace] mueve el contador de la terraza; si no, el stock general.
+  /// Con [terrace] mueve el contador de la planta con stock propio; si no, el
+  /// stock general.
   /// Es la misma operación que usa `save_night` al guardar una lista: el stock
   /// siempre se mueve en unidades sueltas (botellines).
   Future<int> adjustStock(
@@ -1221,10 +1226,9 @@ class Db {
             for (final row in rows)
               AppUser.fromRow(Map<String, Object?>.from(row)),
           ];
-          const order = {'planta_baja': 0, 'karaoke': 1, 'terraza': 2};
           list.sort((a, b) {
-            final floor = (order[a.effectiveFloor.db] ?? 2)
-                .compareTo(order[b.effectiveFloor.db] ?? 2);
+            final floor =
+                a.effectiveFloor.index.compareTo(b.effectiveFloor.index);
             if (floor != 0) return floor;
             final position =
                 (a.jobPosition?.db ?? '').compareTo(b.jobPosition?.db ?? '');
@@ -1356,6 +1360,59 @@ class Db {
   /// Cambia el código de invitación; el anterior deja de servir.
   Future<void> regenerateJoinCode() =>
       _establishmentRpc('regenerate_join_code', const {});
+
+  /// Guarda días, horas y plantas del establecimiento activo.
+  Future<void> saveVenueSetup(VenueSetup setup) => _establishmentRpc(
+      'save_establishment_setup', {'p_setup': setup.toJson()});
+
+  static const String _logoBucket = 'logos';
+
+  String logoPublicUrl(String path) =>
+      _client.storage.from(_logoBucket).getPublicUrl(path);
+
+  /// Cambia el logotipo del establecimiento activo por [png], ya reducido, o lo
+  /// quita si es `null`. [previous] es la ruta que se sustituye.
+  Future<void> updateLogo(
+    int establishmentId, {
+    Uint8List? png,
+    String? previous,
+  }) async {
+    final bucket = _client.storage.from(_logoBucket);
+    String? path;
+    if (png != null) {
+      path = '$establishmentId/${DateTime.now().millisecondsSinceEpoch}.png';
+      try {
+        await bucket.uploadBinary(
+          path,
+          png,
+          fileOptions: const FileOptions(
+            contentType: 'image/png',
+            cacheControl: '3600',
+          ),
+        );
+      } catch (error) {
+        throw StateError('No se pudo subir la imagen: ${_friendly(error)}');
+      }
+    }
+
+    // El archivo que deja de usarse: el anterior o, si falla el cambio, el que
+    // se acaba de subir. Los `asset:` vienen con la app y no están en Storage.
+    var unused = previous;
+    try {
+      await _establishmentRpc('set_establishment_logo', {'p_path': path});
+    } catch (_) {
+      unused = path;
+      rethrow;
+    } finally {
+      if (unused != null && !unused.startsWith('asset:')) {
+        try {
+          await bucket.remove([unused]);
+        } catch (_) {
+          // Ningún establecimiento apunta ya a ese archivo.
+        }
+      }
+    }
+  }
 
   Future<void> _establishmentRpc(
     String name,
@@ -1661,11 +1718,11 @@ class Db {
       );
 
   /// Genera y guarda el horario de [month] a partir de los usuarios activos
-  /// con puesto, usando la estructura indicada en [config]. Devuelve cuántos
-  /// turnos se han creado.
+  /// con puesto, usando la estructura indicada en [config] (por defecto, el
+  /// horario del establecimiento). Devuelve cuántos turnos se han creado.
   Future<int> generateMonthShifts(
     DateTime month, {
-    ShiftPlanConfig config = const ShiftPlanConfig(),
+    ShiftPlanConfig? config,
   }) async {
     final users = (await this.users())
         .where((user) => user.canWorkShifts)

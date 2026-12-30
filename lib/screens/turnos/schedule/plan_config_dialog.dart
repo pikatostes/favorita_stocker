@@ -1,16 +1,22 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../app_design.dart';
 import '../../../formats.dart';
 import '../../../models.dart';
 import '../../../shifts.dart';
+import '../../../venue_setup.dart';
 
 /// Última configuración usada en esta sesión.
 ///
-/// Se mantiene en memoria: al reiniciar la app se vuelve a
-/// [ShiftPlanConfig] por defecto.
-final ValueNotifier<ShiftPlanConfig> shiftPlanConfigNotifier =
-    ValueNotifier(const ShiftPlanConfig());
+/// Se mantiene en memoria: al reiniciar la app o cambiar la configuración del
+/// establecimiento se vuelve a [ShiftPlanConfig.forVenue].
+final ValueNotifier<ShiftPlanConfig> shiftPlanConfigNotifier = () {
+  final notifier = ValueNotifier(ShiftPlanConfig.forVenue());
+  venueSetup.addListener(() => notifier.value = ShiftPlanConfig.forVenue());
+  return notifier;
+}();
 
 /// Abre la card de configuración del horario del mes.
 ///
@@ -94,6 +100,12 @@ class _ShiftPlanDialogState extends State<_ShiftPlanDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final lateFloors = [
+      for (final floor in Floor.values)
+        if (floor.lateWeekdays.isNotEmpty)
+          '${floor.label} '
+              '(${(floor.lateWeekdays.toList()..sort()).map(weekdayShort).join(', ')})',
+    ];
     final error = _config.validationError;
     final preview = error == null
         ? ShiftGenerator.generateMonth(
@@ -127,9 +139,7 @@ class _ShiftPlanDialogState extends State<_ShiftPlanDialog> {
               Wrap(
                 spacing: AppSpacing.xs,
                 children: [
-                  for (var day = DateTime.monday;
-                      day <= DateTime.sunday;
-                      day++)
+                  for (var day = DateTime.monday; day <= DateTime.sunday; day++)
                     FilterChip(
                       key: ValueKey('weekday-$day'),
                       label: Text(weekdayShort(day)),
@@ -158,8 +168,7 @@ class _ShiftPlanDialogState extends State<_ShiftPlanDialog> {
                     minutes: _config.openingEnd,
                     onPressed: () => _pickTime(
                       current: _config.openingEnd,
-                      apply: (minutes) =>
-                          _config.copyWith(openingEnd: minutes),
+                      apply: (minutes) => _config.copyWith(openingEnd: minutes),
                     ),
                   ),
                   _TimeButton(
@@ -167,8 +176,7 @@ class _ShiftPlanDialogState extends State<_ShiftPlanDialog> {
                     minutes: _config.closingEnd,
                     onPressed: () => _pickTime(
                       current: _config.closingEnd,
-                      apply: (minutes) =>
-                          _config.copyWith(closingEnd: minutes),
+                      apply: (minutes) => _config.copyWith(closingEnd: minutes),
                     ),
                   ),
                 ],
@@ -224,17 +232,18 @@ class _ShiftPlanDialogState extends State<_ShiftPlanDialog> {
                 onChanged: (value) =>
                     _update(_config.copyWith(allowFullShifts: value)),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Terraza a las 21:00 los viernes'),
-                subtitle: Text(
-                  'La terraza empieza en el segundo tramo '
-                  '(${formatMinutes(_config.openingEnd)}) los viernes.',
+              if (lateFloors.isNotEmpty)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Plantas que entran más tarde'),
+                  subtitle: Text(
+                    'Desde las ${formatMinutes(_config.openingEnd)}: '
+                    '${lateFloors.join(', ')}.',
+                  ),
+                  value: _config.lateFloors,
+                  onChanged: (value) =>
+                      _update(_config.copyWith(lateFloors: value)),
                 ),
-                value: _config.terraceFridayLate,
-                onChanged: (value) =>
-                    _update(_config.copyWith(terraceFridayLate: value)),
-              ),
               if (widget.existingShifts > 0)
                 Container(
                   width: double.infinity,
@@ -348,7 +357,7 @@ class _MinField extends StatelessWidget {
           isDense: true,
           decoration: InputDecoration(labelText: label, isDense: true),
           items: [
-            for (var count = 0; count <= 6; count++)
+            for (var count = 0; count <= math.max(6, value); count++)
               DropdownMenuItem(value: count, child: Text('$count')),
           ],
           onChanged: (value) {

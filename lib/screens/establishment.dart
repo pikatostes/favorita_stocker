@@ -7,6 +7,7 @@ import '../db.dart';
 import '../establishments.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/app_ui.dart';
+import 'venue_setup.dart';
 
 /// Carga los establecimientos de la cuenta. Se sustituye en los tests.
 typedef EstablishmentsLoader = Future<List<Establishment>> Function();
@@ -189,6 +190,18 @@ class _EstablishmentCardState extends State<EstablishmentCard> {
                   )
                 : null,
       ),
+      if (item.isCurrent && item.isAdmin)
+        ListTile(
+          leading: const Icon(Icons.tune),
+          title: const Text('Configurar local'),
+          subtitle: const Text('Plantas, horario y logotipo'),
+          trailing: const Icon(Icons.chevron_right),
+          enabled: !_busy,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const VenueSetupScreen()),
+          ),
+        ),
       if (item.isCurrent && code != null)
         ListTile(
           leading: const Icon(Icons.group_add_outlined),

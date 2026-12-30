@@ -194,8 +194,8 @@ class PurchaseOrder {
 
   String get floorLabel => orderFloorLabel(floor);
 
-  /// Lo recibido va al stock propio de la terraza y no al general.
-  bool get isTerrace => floor == Floor.terraza;
+  /// Lo recibido va al stock propio de la planta y no al general.
+  bool get toOwnStock => floor?.ownStock ?? false;
 
   /// Productos que no llegaron en un pedido ya recibido.
   int get missing => lines.where((line) => !line.received).length;

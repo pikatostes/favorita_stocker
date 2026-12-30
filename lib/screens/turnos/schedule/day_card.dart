@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../app_design.dart';
@@ -48,7 +50,8 @@ class DayCard extends StatelessWidget {
   /// Abre el formulario de alta y, al guardar, muestra la planta elegida.
   Future<void> _addShift(
     BuildContext context,
-    TabController tabs, {
+    TabController tabs,
+    List<Floor> floors, {
     int? startMin,
     int? endMin,
   }) async {
@@ -58,13 +61,14 @@ class DayCard extends StatelessWidget {
         date: date,
         users: users,
         dayShifts: shifts,
-        initialFloor: Floor.values[tabs.index],
+        // En una planta retirada no se añaden turnos.
+        initialFloor: floors[tabs.index].active ? floors[tabs.index] : null,
         initialStart: startMin,
         initialEnd: endMin,
       ),
     );
     if (created == null || created.isEmpty) return;
-    if (context.mounted) tabs.animateTo(created.first.floor.index);
+    if (context.mounted) tabs.animateTo(floors.indexOf(created.first.floor));
     await onAddShifts(created);
   }
 
@@ -82,15 +86,14 @@ class DayCard extends StatelessWidget {
     for (final shift in shifts) {
       byFloor.putIfAbsent(shift.floor, () => []).add(shift);
     }
+    final floors = Floor.including(byFloor.keys);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: DefaultTabController(
-        length: Floor.values.length,
+        length: floors.length,
         // Se abre en la primera planta que tenga turnos.
-        initialIndex: Floor.values
-            .indexWhere(byFloor.containsKey)
-            .clamp(0, Floor.values.length - 1),
+        initialIndex: math.max(0, floors.indexWhere(byFloor.containsKey)),
         child: Builder(
           builder: (context) {
             final tabs = DefaultTabController.of(context);
@@ -140,7 +143,7 @@ class DayCard extends StatelessWidget {
                   if (isAdmin) ...[
                     const SizedBox(height: AppSpacing.md),
                     DayActions(
-                      onAdd: () => _addShift(context, tabs),
+                      onAdd: () => _addShift(context, tabs, floors),
                       onPublish: onPublishDay,
                       onGenerate: onGenerateDay,
                       drafts: drafts,
@@ -151,13 +154,13 @@ class DayCard extends StatelessWidget {
                   TabBar(
                     controller: tabs,
                     tabs: [
-                      for (final floor in Floor.values) Tab(text: floor.label),
+                      for (final floor in floors) Tab(text: floor.label),
                     ],
                   ),
                   AnimatedBuilder(
                     animation: tabs,
                     builder: (context, _) {
-                      final floor = Floor.values[tabs.index];
+                      final floor = floors[tabs.index];
                       final floorShifts = byFloor[floor] ?? const <Shift>[];
 
                       return Padding(
@@ -187,6 +190,7 @@ class DayCard extends StatelessWidget {
                                     ? (start, end) => _addShift(
                                           context,
                                           tabs,
+                                          floors,
                                           startMin: start,
                                           endMin: end,
                                         )

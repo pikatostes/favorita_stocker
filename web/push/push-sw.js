@@ -37,7 +37,7 @@ self.addEventListener('push', (event) => {
     payload = { body: event.data ? event.data.text() : '' };
   }
 
-  const title = payload.title || 'favorita_stocker';
+  const title = payload.title || 'Stock Bar';
   const tag = payload.tag || undefined;
   const options = {
     body: payload.body || '',

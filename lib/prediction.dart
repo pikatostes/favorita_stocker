@@ -8,7 +8,7 @@ import 'shifts.dart';
 /// Previsión en dos pasos:
 ///
 /// 1. BASE: media ponderada de las últimas 8 noches comparables (mismo día de
-///    la semana si es viernes/sábado; cualquiera si es una apertura
+///    la semana si es un día habitual de apertura; cualquiera si es una apertura
 ///    excepcional). Las más recientes pesan más.
 /// 2. TEMPORADA: se multiplica por un factor que compara, en años anteriores,
 ///    la época del día a prever con la época de las noches usadas como base.
@@ -41,6 +41,7 @@ class Predictor {
       target: Schedule.day(targetIn),
       rawHistory: raw,
       products: products,
+      openWeekdays: Schedule.openWeekdays,
     ));
   }
 
@@ -50,9 +51,11 @@ class Predictor {
     required DateTime target,
     required Map<DateTime, Map<int, int>> history,
     required List<Product> products,
+    Set<int>? openWeekdays,
   }) {
     // 1) Noches base
-    final usualDay = Schedule.openWeekdays.contains(target.weekday);
+    final usualDay =
+        (openWeekdays ?? Schedule.openWeekdays).contains(target.weekday);
     List<DateTime> recent(bool sameWeekday) => (history.keys
             .where((d) =>
                 d.isBefore(target) &&
@@ -139,6 +142,7 @@ ForecastResult _forecastInBackground(
     DateTime target,
     Map<String, Map<int, int>> rawHistory,
     List<Product> products,
+    Set<int> openWeekdays,
   }) input,
 ) {
   final history = {
@@ -148,5 +152,6 @@ ForecastResult _forecastInBackground(
     target: input.target,
     history: history,
     products: input.products,
+    openWeekdays: input.openWeekdays,
   );
 }

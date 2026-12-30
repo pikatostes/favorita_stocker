@@ -1,7 +1,7 @@
 {
     "id": "/",
-    "name": "La Favorita - Stock Bar",
-    "short_name": "La Favorita",
+    "name": "Stock Bar",
+    "short_name": "Stock Bar",
     "start_url": "login",
     "display": "standalone",
     "background_color": "#0175C2",

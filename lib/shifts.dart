@@ -1,29 +1,14 @@
+import 'dart:math' as math;
+
 import 'models.dart';
 import 'schedule.dart';
+import 'venue_setup.dart';
 
-/// Plantas del local. Cada usuario tiene una planta habitual y los turnos se
-/// agrupan por la planta en la que se trabaja.
-enum Floor {
-  plantaBaja('planta_baja', 'Planta baja', 'P.B.'),
-  karaoke('karaoke', 'Karaoke', 'Kar.'),
-  terraza('terraza', 'Terraza', 'Terr.');
-
-  const Floor(this.db, this.label, this.short);
-  final String db;
-  final String label;
-
-  /// Etiqueta corta para los controles compactos de la lista.
-  final String short;
-
-  static Floor fromDb(String? value) => values.firstWhere(
-        (f) => f.db == value,
-        orElse: () => Floor.plantaBaja,
-      );
-}
+export 'venue_setup.dart' show Floor, FloorMinimums;
 
 /// Puesto habitual de un empleado. El catálogo es fijo: camarero, manteni y
-/// bar_maintainer. Los usuarios con puesto `manteni` trabajan siempre en planta
-/// baja, independientemente de la planta que tengan configurada.
+/// bar_maintainer. Los usuarios con puesto `manteni` trabajan siempre en la
+/// planta principal ([Floor.main]), tengan la que tengan configurada.
 ///
 /// `bar_maintainer` es el rol encargado de las tareas del bar: puede crear y
 /// gestionar tareas además del administrador.
@@ -117,6 +102,10 @@ class AppUser {
   final int? establishmentId;
   final String? establishmentName;
 
+  /// Configuración de ese establecimiento. Solo llega con la cuenta de la
+  /// sesión.
+  final VenueSetup? setup;
+
   const AppUser({
     this.id,
     required this.name,
@@ -132,10 +121,20 @@ class AppUser {
     this.workingDays = const {},
     this.establishmentId,
     this.establishmentName,
+    this.setup,
   });
 
   factory AppUser.fromRow(Map<String, Object?> m) {
     final avatarPath = (m['avatar_path'] as String?)?.trim();
+    final establishmentName = m['establishment_name'] as String?;
+    final rawSetup = m['setup'];
+    final setup = rawSetup is Map
+        ? VenueSetup.fromJson(
+            Map<String, Object?>.from(rawSetup),
+            name: establishmentName,
+          )
+        : null;
+    final floor = m['floor'] as String?;
     return AppUser(
       id: m['id'] as int,
       name: m['name'] as String,
@@ -148,10 +147,12 @@ class AppUser {
           m['must_change_password'] == true || m['must_change_password'] == 1,
       workingDays: parseWorkingDays(m['working_days']),
       role: UserRole.fromDb(m['role'] as String?),
-      floor: Floor.fromDb(m['floor'] as String?),
+      // Al cambiar de local, `Floor` todavía usa la configuración del anterior.
+      floor: setup?.floor(floor) ?? Floor.fromDb(floor),
       jobPosition: JobPosition.fromDb(m['job_position'] as String?),
       establishmentId: m['establishment_id'] as int?,
-      establishmentName: m['establishment_name'] as String?,
+      establishmentName: establishmentName,
+      setup: setup,
     );
   }
 
@@ -171,11 +172,11 @@ class AppUser {
       };
 
   /// Planta en la que se le asignan los turnos. El puesto de mantenimiento
-  /// siempre trabaja en planta baja.
+  /// siempre trabaja en la principal.
   Floor get effectiveFloor =>
-      jobPosition == JobPosition.manteni ? Floor.plantaBaja : floor;
+      jobPosition == JobPosition.manteni ? Floor.main : floor;
 
-  /// Puesto de mantenimiento. Manteni siempre se asigna a planta baja.
+  /// Puesto de mantenimiento. Manteni siempre se asigna a la planta principal.
   bool get isMaintenance => jobPosition == JobPosition.manteni;
 
   /// Bar maintainer es el encargado de crear y gestionar las tareas del local.
@@ -392,11 +393,13 @@ int shiftDurationMinutes(int startMin, int endMin) {
 }
 
 /// Descanso automático según la regla del local:
-/// - solo para quien entra antes de las 21:00;
+/// - solo para quien entra antes del cambio de turno;
 /// - más de 8 h → 40 min;
 /// - más de 6 h → 25 min.
 int breakMinutesFor({required int startMin, required int endMin}) {
-  if (startMin >= Schedule.peakHour * 60) return 0;
+  if (serviceAxisMinute(startMin) >= serviceAxisMinute(Schedule.peakMin)) {
+    return 0;
+  }
   final duration = shiftDurationMinutes(startMin, endMin);
   if (duration > 8 * 60) return 40;
   if (duration > 6 * 60) return 25;
@@ -423,13 +426,16 @@ String formatHours(int minutes) {
 
 /// Convierte una hora al eje continuo de la noche para ordenar y dibujar.
 ///
-/// Las horas anteriores al mediodía se consideran madrugada del día siguiente:
+/// Las horas anteriores al mediodía (o al cambio de jornada, si es antes) se
+/// consideran madrugada del día siguiente:
 /// una entrada a las 02:00 queda después de una de las 23:00, pero una entrada
 /// a las 15:00 sigue siendo la primera de la tarde. Se usa para el turno del
 /// día y para la línea temporal; el solape mantiene su propio eje en
 /// `shift_overlap.dart`.
 int serviceAxisMinute(int minute) =>
-    minute < 12 * 60 ? minute + 24 * 60 : minute;
+    minute < math.min(12 * 60, Schedule.dayStartMin)
+        ? minute + 24 * 60
+        : minute;
 
 /// Inicio del turno de un día: la hora de entrada más temprana y las personas
 /// que entran a esa hora.
@@ -503,36 +509,11 @@ const List<String> weekdayShortNames = [
 
 String weekdayShort(int weekday) => weekdayShortNames[weekday - 1];
 
-/// Personas mínimas por tramo en una planta.
-///
-/// [open] es el mínimo del primer tramo (desde la apertura hasta el cambio de
-/// turno) y [peak] el del segundo (hasta el cierre). Un turno completo cuenta
-/// para los dos.
-class FloorMinimums {
-  final int open;
-  final int peak;
-
-  const FloorMinimums({this.open = 1, this.peak = 1});
-
-  FloorMinimums copyWith({int? open, int? peak}) =>
-      FloorMinimums(open: open ?? this.open, peak: peak ?? this.peak);
-
-  @override
-  bool operator ==(Object other) =>
-      other is FloorMinimums && other.open == open && other.peak == peak;
-
-  @override
-  int get hashCode => Object.hash(open, peak);
-
-  @override
-  String toString() => 'FloorMinimums(open: $open, peak: $peak)';
-}
-
 /// Cómo se estructura el horario de un mes.
 ///
-/// Los valores por defecto reproducen el comportamiento histórico: viernes y
-/// sábado, tramos 16:00–21:00 y 21:00–04:00, turnos completos permitidos,
-/// terraza a las 21:00 los viernes y dos personas en la terraza.
+/// [ShiftPlanConfig.forVenue] parte del horario del establecimiento activo. El
+/// constructor usa los valores históricos: viernes y sábado, tramos 16:00–21:00
+/// y 21:00–04:00.
 class ShiftPlanConfig {
   /// Días de la semana que se generan (1 = lunes .. 7 = domingo).
   final Set<int> weekdays;
@@ -540,8 +521,7 @@ class ShiftPlanConfig {
   /// Inicio del primer tramo, en minutos desde medianoche.
   final int openingStart;
 
-  /// Cambio de turno: fin del primer tramo e inicio del segundo. Debe ser
-  /// posterior a [openingStart] el mismo día.
+  /// Cambio de turno: fin del primer tramo e inicio del segundo.
   final int openingEnd;
 
   /// Cierre del segundo tramo. Si es menor que [openingEnd], termina al día
@@ -552,29 +532,33 @@ class ShiftPlanConfig {
   /// personas suficientes para cubrir ambos por separado.
   final bool allowFullShifts;
 
-  /// Si la terraza empieza directamente en el segundo tramo los viernes.
-  final bool terraceFridayLate;
+  /// Si las plantas con [Floor.lateWeekdays] empiezan esos días directamente
+  /// en el segundo tramo.
+  final bool lateFloors;
 
-  /// Mínimos de personas por planta. Las plantas que falten usan
-  /// `FloorMinimums()` (una persona en cada tramo).
+  /// Mínimos de personas cambiados solo para este horario. Las plantas que
+  /// falten usan los suyos ([Floor.minimums]).
   final Map<Floor, FloorMinimums> minimums;
 
   const ShiftPlanConfig({
     this.weekdays = const {DateTime.friday, DateTime.saturday},
-    this.openingStart = Schedule.openHour * 60,
-    this.openingEnd = Schedule.peakHour * 60,
-    this.closingEnd = Schedule.closeHour * 60,
+    this.openingStart = 16 * 60,
+    this.openingEnd = 21 * 60,
+    this.closingEnd = 4 * 60,
     this.allowFullShifts = true,
-    this.terraceFridayLate = true,
-    this.minimums = const {
-      Floor.plantaBaja: FloorMinimums(),
-      Floor.karaoke: FloorMinimums(),
-      Floor.terraza: FloorMinimums(open: 2, peak: 2),
-    },
+    this.lateFloors = true,
+    this.minimums = const {},
   });
 
-  FloorMinimums minimumsFor(Floor floor) =>
-      minimums[floor] ?? const FloorMinimums();
+  /// Horario del establecimiento activo.
+  factory ShiftPlanConfig.forVenue() => ShiftPlanConfig(
+        weekdays: Schedule.openWeekdays,
+        openingStart: Schedule.openMin,
+        openingEnd: Schedule.peakMin,
+        closingEnd: Schedule.closeMin,
+      );
+
+  FloorMinimums minimumsFor(Floor floor) => minimums[floor] ?? floor.minimums;
 
   /// Días configurados en orden, con el nombre corto («Vie, Sáb»).
   String get weekdaysLabel {
@@ -588,7 +572,7 @@ class ShiftPlanConfig {
     int? openingEnd,
     int? closingEnd,
     bool? allowFullShifts,
-    bool? terraceFridayLate,
+    bool? lateFloors,
     Map<Floor, FloorMinimums>? minimums,
   }) =>
       ShiftPlanConfig(
@@ -597,7 +581,7 @@ class ShiftPlanConfig {
         openingEnd: openingEnd ?? this.openingEnd,
         closingEnd: closingEnd ?? this.closingEnd,
         allowFullShifts: allowFullShifts ?? this.allowFullShifts,
-        terraceFridayLate: terraceFridayLate ?? this.terraceFridayLate,
+        lateFloors: lateFloors ?? this.lateFloors,
         minimums: minimums ?? this.minimums,
       );
 
@@ -609,16 +593,7 @@ class ShiftPlanConfig {
   /// válida.
   String? get validationError {
     if (weekdays.isEmpty) return 'Elige al menos un día de la semana.';
-    if (openingStart == openingEnd) {
-      return 'La apertura y el cambio de turno no pueden coincidir.';
-    }
-    if (openingStart > openingEnd) {
-      return 'La apertura debe empezar antes del cambio de turno.';
-    }
-    if (closingEnd == openingEnd) {
-      return 'El cierre no puede coincidir con el cambio de turno.';
-    }
-    return null;
+    return shiftOrderError(openingStart, openingEnd, closingEnd);
   }
 
   @override
@@ -628,11 +603,11 @@ class ShiftPlanConfig {
       other.openingEnd == openingEnd &&
       other.closingEnd == closingEnd &&
       other.allowFullShifts == allowFullShifts &&
-      other.terraceFridayLate == terraceFridayLate &&
+      other.lateFloors == lateFloors &&
       other.weekdays.length == weekdays.length &&
       other.weekdays.containsAll(weekdays) &&
-      other.minimums.length == minimums.length &&
-      minimums.entries.every((e) => other.minimums[e.key] == e.value);
+      {...minimums.keys, ...other.minimums.keys}
+          .every((floor) => other.minimumsFor(floor) == minimumsFor(floor));
 
   @override
   int get hashCode => Object.hash(
@@ -641,14 +616,14 @@ class ShiftPlanConfig {
         openingEnd,
         closingEnd,
         allowFullShifts,
-        terraceFridayLate,
+        lateFloors,
         Object.hashAll([for (final floor in Floor.values) minimumsFor(floor)]),
       );
 }
 
 /// Genera el horario de un mes a partir de los empleados activos.
 ///
-/// Por defecto se trabaja viernes y sábado; [ShiftPlanConfig] permite cambiar
+/// Por defecto se usa el horario del establecimiento; [ShiftPlanConfig] permite cambiar
 /// los días, las horas de los tramos, los mínimos por planta y el resto de
 /// reglas. Cada empleado hace un turno por noche: apertura, segundo turno o
 /// turno completo cuando hace falta cubrir ambos tramos. Para equilibrar las
@@ -657,7 +632,7 @@ class ShiftPlanConfig {
 ///
 /// Cada persona se agrupa por su planta habitual ([AppUser.effectiveFloor]) y
 /// el turno conserva su puesto habitual ([AppUser.jobPosition]). Los empleados
-/// con puesto `manteni` se agrupan siempre en planta baja.
+/// con puesto `manteni` se agrupan siempre en la planta principal.
 ///
 /// Las excepciones de cierre (`SpecialDay.open == false`) se respetan; las
 /// aperturas extra no se generan automáticamente. Un usuario solo entra en un
@@ -665,16 +640,13 @@ class ShiftPlanConfig {
 /// entre sus días. La apertura solo la cubre quien tiene [AppUser.opener]; si
 /// una planta no tiene ningún opener disponible esa noche, no se programa.
 class ShiftGenerator {
-  static const int openingStart = Schedule.openHour * 60; // 16:00
-  static const int openingEnd = Schedule.peakHour * 60; // 21:00
-  static const int closingEnd = Schedule.closeHour * 60; // 04:00
-
   static List<Shift> generateMonth({
     required DateTime month,
     required List<AppUser> users,
     required Map<String, SpecialDay> specialDays,
-    ShiftPlanConfig config = const ShiftPlanConfig(),
+    ShiftPlanConfig? config,
   }) {
+    config ??= ShiftPlanConfig.forVenue();
     if (config.validationError != null) return const [];
 
     final active = _activeUsers(users);
@@ -721,9 +693,10 @@ class ShiftGenerator {
     required DateTime day,
     required List<AppUser> users,
     required Map<String, SpecialDay> specialDays,
-    ShiftPlanConfig config = const ShiftPlanConfig(),
+    ShiftPlanConfig? config,
     Iterable<Shift> existingMonthShifts = const [],
   }) {
+    config ??= ShiftPlanConfig.forVenue();
     if (config.validationError != null) return const [];
 
     final active = _activeUsers(users);
@@ -809,11 +782,9 @@ class ShiftGenerator {
       ];
       if (openers.isEmpty) continue;
 
-      // La terraza puede empezar directamente en el segundo tramo los
-      // viernes: no hay turno en el primero y todo el mundo entra más tarde.
-      if (config.terraceFridayLate &&
-          floor == Floor.terraza &&
-          date.weekday == DateTime.friday) {
+      // Una planta puede empezar algunos días directamente en el segundo
+      // tramo: no hay turno en el primero y todo el mundo entra más tarde.
+      if (config.lateFloors && floor.lateWeekdays.contains(date.weekday)) {
         for (final e in available) {
           out.add(_build(date, e, config.openingEnd, config.closingEnd));
           worked[e.id!] = worked[e.id!]! +

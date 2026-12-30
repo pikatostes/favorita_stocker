@@ -2,6 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_bar/models.dart';
 import 'package:stock_bar/shifts.dart';
 
+const _openingStart = 16 * 60;
+const _openingEnd = 21 * 60;
+const _closingEnd = 4 * 60;
+
 AppUser _user(
   int id,
   String name,
@@ -54,11 +58,11 @@ Set<String> _datesOn(List<Shift> shifts, int weekday) => shifts
 
 /// Presentes a las 16:00: apertura y turno completo.
 int _atOpening(List<Shift> day) =>
-    day.where((s) => s.startMin == ShiftGenerator.openingStart).length;
+    day.where((s) => s.startMin == _openingStart).length;
 
 /// Presentes a las 21:00: segundo turno y turno completo.
 int _atPeak(List<Shift> day) =>
-    day.where((s) => s.endMin == ShiftGenerator.closingEnd).length;
+    day.where((s) => s.endMin == _closingEnd).length;
 
 void main() {
   group('puesto de mantenimiento', () {
@@ -552,7 +556,7 @@ void main() {
         // La terraza no abre a las 16:00: todos entran a las 21:00.
         expect(_atOpening(day), 0, reason: date);
         expect(
-          day.every((s) => s.startMin == ShiftGenerator.openingEnd),
+          day.every((s) => s.startMin == _openingEnd),
           isTrue,
           reason: date,
         );
@@ -575,7 +579,7 @@ void main() {
         final day = _day(shifts, date);
         expect(day.length, 3, reason: date);
         expect(
-          day.every((s) => s.startMin == ShiftGenerator.openingEnd),
+          day.every((s) => s.startMin == _openingEnd),
           isTrue,
           reason: date,
         );
@@ -623,8 +627,8 @@ void main() {
         expect(
           day
               .where((s) =>
-                  s.startMin == ShiftGenerator.openingStart &&
-                  s.endMin == ShiftGenerator.closingEnd)
+                  s.startMin == _openingStart &&
+                  s.endMin == _closingEnd)
               .length,
           1,
           reason: date,
@@ -710,8 +714,8 @@ void main() {
       expect(
         shifts.any(
           (s) =>
-              s.startMin == ShiftGenerator.openingStart &&
-              s.endMin == ShiftGenerator.closingEnd,
+              s.startMin == _openingStart &&
+              s.endMin == _closingEnd,
         ),
         isFalse,
       );
@@ -725,17 +729,17 @@ void main() {
           _user(2, 'Luis', Floor.terraza, opener: true),
         ],
         specialDays: const {},
-        config: const ShiftPlanConfig(
-          weekdays: {DateTime.friday},
-          terraceFridayLate: false,
-          minimums: {Floor.terraza: FloorMinimums()},
+        config: ShiftPlanConfig(
+          weekdays: const {DateTime.friday},
+          lateFloors: false,
+          minimums: {Floor.terraza: const FloorMinimums()},
         ),
       );
 
       final day = _day(shifts, shifts.first.date);
       expect(
         day.map((s) => s.startMin).toSet(),
-        {ShiftGenerator.openingStart, ShiftGenerator.openingEnd},
+        {_openingStart, _openingEnd},
       );
     });
 
@@ -748,19 +752,21 @@ void main() {
           _user(3, 'Marta', Floor.plantaBaja, opener: true),
         ],
         specialDays: const {},
-        config: const ShiftPlanConfig(
-          weekdays: {DateTime.saturday},
-          minimums: {Floor.plantaBaja: FloorMinimums(open: 2, peak: 2)},
+        config: ShiftPlanConfig(
+          weekdays: const {DateTime.saturday},
+          minimums: {
+            Floor.plantaBaja: const FloorMinimums(open: 2, peak: 2),
+          },
         ),
       );
 
       final day = _day(shifts, shifts.first.date);
       expect(
-        day.where((s) => s.startMin == ShiftGenerator.openingStart).length,
+        day.where((s) => s.startMin == _openingStart).length,
         2,
       );
       expect(
-        day.where((s) => s.endMin == ShiftGenerator.closingEnd).length,
+        day.where((s) => s.endMin == _closingEnd).length,
         2,
       );
     });
@@ -799,7 +805,7 @@ void main() {
       expect(config.openingEnd, 21 * 60);
       expect(config.closingEnd, 4 * 60);
       expect(config.allowFullShifts, isTrue);
-      expect(config.terraceFridayLate, isTrue);
+      expect(config.lateFloors, isTrue);
       expect(
         config.minimumsFor(Floor.terraza),
         const FloorMinimums(open: 2, peak: 2),
@@ -844,7 +850,7 @@ void main() {
       expect(shifts.every((s) => s.status == ShiftStatus.draft), isTrue);
       expect(
         shifts.map((s) => s.startMin).toSet(),
-        {ShiftGenerator.openingStart, ShiftGenerator.openingEnd},
+        {_openingStart, _openingEnd},
       );
     });
 
@@ -902,10 +908,10 @@ void main() {
       // Luis ya acumula horas, así que el turno largo (21:00–04:00) va a Ana.
       final ana = shifts.singleWhere((s) => s.userId == 1);
       final luis = shifts.singleWhere((s) => s.userId == 2);
-      expect(ana.startMin, ShiftGenerator.openingEnd);
-      expect(ana.endMin, ShiftGenerator.closingEnd);
-      expect(luis.startMin, ShiftGenerator.openingStart);
-      expect(luis.endMin, ShiftGenerator.openingEnd);
+      expect(ana.startMin, _openingEnd);
+      expect(ana.endMin, _closingEnd);
+      expect(luis.startMin, _openingStart);
+      expect(luis.endMin, _openingEnd);
     });
 
     test('no genera sin usuarios con puesto ni sin opener', () {

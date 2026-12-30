@@ -15,6 +15,7 @@ import 'screens/forced_password.dart';
 import 'screens/home.dart';
 import 'screens/landing/landing.dart';
 import 'theme.dart';
+import 'venue_setup.dart';
 
 /// URL y clave pública del proyecto Supabase.
 ///
@@ -62,7 +63,7 @@ class _MissingConfigApp extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<AppPalette>(
         valueListenable: selectedPalette,
         builder: (_, palette, __) => MaterialApp(
-          title: 'La Favorita - Stock Bar',
+          title: appName,
           debugShowCheckedModeBanner: false,
           locale: const Locale('es'),
           supportedLocales: const [Locale('es')],
@@ -245,7 +246,7 @@ class _StockBarAppState extends State<StockBarApp> {
         valueListenable: selectedPalette,
         builder: (_, palette, __) => MaterialApp(
           navigatorKey: _navigator,
-          title: 'La Favorita - Stock Bar',
+          title: appName,
           debugShowCheckedModeBanner: false,
           locale: const Locale('es'),
           supportedLocales: const [Locale('es')],

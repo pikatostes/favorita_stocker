@@ -39,7 +39,7 @@ class RegistroScreen extends StatefulWidget {
 }
 
 class _RegistroScreenState extends State<RegistroScreen> {
-  // La noche empieza a las 16:00: a las 3:00 sigue siendo la de "ayer".
+  // A las 3:00 sigue siendo la noche de "ayer" (cambio de jornada).
   late DateTime _date;
 
   /// Cada lista pertenece a una planta. Al editar una guardada no se cambia.
@@ -91,7 +91,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
   /// Se parte del stock de la BD y se devuelve lo que ya consumía esta misma
   /// lista (si se está editando), porque ese consumo ya está descontado.
   int _availableStock(Product product) => product.maxUnitsForFloor(
-        terrace: _floor == Floor.terraza,
+        terrace: _floor.ownStock,
         alreadySaved: _savedQuantities[product.id] ?? 0,
       );
 
@@ -131,7 +131,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
     _floor = list?.floor ??
         widget.initialFloor ??
         AuthController.i.user?.effectiveFloor ??
-        Floor.plantaBaja;
+        Floor.main;
     _stopWatching = Db.i.watchTables(
       {...Db.productTables, ...Db.nightTables},
       _reload,
@@ -1177,7 +1177,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
           );
 
     // Desplegable de planta: la lista guardada se consulta por separado para
-    // planta baja, karaoke y terraza.
+    // cada una.
     final floorControl = compact
         ? _compactTile(
             tooltip: _locked
@@ -1206,14 +1206,14 @@ class _RegistroScreenState extends State<RegistroScreen> {
                       color: theme.colorScheme.onSurface,
                     ),
                     selectedItemBuilder: (context) => [
-                      for (final floor in Floor.values)
+                      for (final floor in Floor.including([_floor]))
                         Align(
                           alignment: Alignment.centerLeft,
                           child: Text(floor.short),
                         ),
                     ],
                     items: [
-                      for (final floor in Floor.values)
+                      for (final floor in Floor.including([_floor]))
                         DropdownMenuItem(
                           value: floor,
                           child: Text(
@@ -1262,14 +1262,14 @@ class _RegistroScreenState extends State<RegistroScreen> {
                           color: theme.colorScheme.onSurface,
                         ),
                         selectedItemBuilder: (context) => [
-                          for (final floor in Floor.values)
+                          for (final floor in Floor.including([_floor]))
                             Align(
                               alignment: Alignment.centerLeft,
                               child: Text('Planta: ${floor.label}'),
                             ),
                         ],
                         items: [
-                          for (final floor in Floor.values)
+                          for (final floor in Floor.including([_floor]))
                             DropdownMenuItem(
                               value: floor,
                               child: Text(floor.label),

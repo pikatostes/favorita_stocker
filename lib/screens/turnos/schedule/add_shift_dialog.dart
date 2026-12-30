@@ -21,7 +21,8 @@ class AddShiftDialog extends StatefulWidget {
   /// Todos los turnos del día, para ofrecer franjas y detectar solapes.
   final List<Shift> dayShifts;
 
-  final Floor initialFloor;
+  /// Planta preseleccionada. Si falta, la principal.
+  final Floor? initialFloor;
 
   /// Horario preseleccionado. Si falta, se usa la apertura habitual.
   final int? initialStart;
@@ -32,7 +33,7 @@ class AddShiftDialog extends StatefulWidget {
     required this.date,
     required this.users,
     this.dayShifts = const [],
-    this.initialFloor = Floor.plantaBaja,
+    this.initialFloor,
     this.initialStart,
     this.initialEnd,
   });
@@ -43,7 +44,7 @@ class AddShiftDialog extends StatefulWidget {
 
 class _AddShiftDialogState extends State<AddShiftDialog> {
   final ShiftPlanConfig _config = shiftPlanConfigNotifier.value;
-  late Floor _floor = widget.initialFloor;
+  late Floor _floor = widget.initialFloor ?? Floor.main;
   late int _start = widget.initialStart ?? _config.openingStart;
   late int _end = widget.initialEnd ?? _config.openingEnd;
   final Set<int> _selected = {};
@@ -71,8 +72,8 @@ class _AddShiftDialogState extends State<AddShiftDialog> {
     if (user.id == null || position == null) {
       return blocked('Sin puesto asignado');
     }
-    if (user.isMaintenance && _floor != Floor.plantaBaja) {
-      return blocked('Manteni trabaja siempre en planta baja');
+    if (user.isMaintenance && _floor != Floor.main) {
+      return blocked('Manteni trabaja siempre en ${Floor.main.label}');
     }
     final own = [
       for (final shift in widget.dayShifts)

@@ -4,7 +4,7 @@ import '../../../schedule.dart';
 DateTime scheduleDay(DateTime date) =>
     DateTime(date.year, date.month, date.day);
 
-/// Primer viernes o sábado a partir de [from] (incluido).
+/// Primer día de apertura a partir de [from] (incluido).
 DateTime nextOpenDay(DateTime from) {
   var date = scheduleDay(from);
   for (var i = 0; i < 14; i++) {
@@ -14,7 +14,7 @@ DateTime nextOpenDay(DateTime from) {
   return scheduleDay(from);
 }
 
-/// Primer viernes o sábado del mes.
+/// Primer día de apertura del mes.
 DateTime firstOpenDay(DateTime month) {
   final days = DateTime(month.year, month.month + 1, 0).day;
   for (var day = 1; day <= days; day++) {
@@ -24,8 +24,8 @@ DateTime firstOpenDay(DateTime month) {
   return DateTime(month.year, month.month, 1);
 }
 
-/// Día seleccionado al abrir la pestaña: hoy si el bar abre; si no, el próximo
-/// viernes/sábado del mes o el primero del mes si el próximo cae en otro mes.
+/// Día seleccionado al abrir la pestaña: hoy si se abre; si no, el próximo
+/// día de apertura del mes o el primero del mes si el próximo cae en otro mes.
 ///
 /// [now] se puede inyectar en pruebas.
 DateTime initialSelectedDay({DateTime? now}) {

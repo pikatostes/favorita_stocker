@@ -68,7 +68,7 @@ class ShiftFormLabel extends StatelessWidget {
       );
 }
 
-/// Selector de planta con las tres opciones a la vista.
+/// Selector de planta con todas las opciones a la vista.
 ///
 /// Si [onChanged] es `null`, la planta queda bloqueada.
 class FloorSelector extends StatelessWidget {
@@ -82,7 +82,7 @@ class FloorSelector extends StatelessWidget {
         spacing: AppSpacing.sm,
         runSpacing: AppSpacing.xs,
         children: [
-          for (final floor in Floor.values)
+          for (final floor in Floor.including([value]))
             ChoiceChip(
               key: ValueKey('floor-${floor.db}'),
               avatar: Icon(floorIcon(floor), size: 17),

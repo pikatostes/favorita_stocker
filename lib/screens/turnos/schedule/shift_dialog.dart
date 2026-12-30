@@ -35,13 +35,13 @@ class _ShiftDialogState extends State<ShiftDialog> {
   late int _end = widget.shift.endMin;
   late ShiftStatus _status = widget.shift.status;
   late Floor _floor = widget.shift.position == JobPosition.manteni
-      ? Floor.plantaBaja
+      ? Floor.main
       : widget.shift.floor;
   late JobPosition _position = widget.shift.position;
   late final TextEditingController _note =
       TextEditingController(text: widget.shift.note);
 
-  /// El puesto de mantenimiento trabaja siempre en planta baja.
+  /// El puesto de mantenimiento trabaja siempre en la planta principal.
   bool get _isMaintenance => _position == JobPosition.manteni;
 
   @override
@@ -60,7 +60,7 @@ class _ShiftDialogState extends State<ShiftDialog> {
         userName: widget.shift.userName,
         position: _position,
         positionName: _position.label,
-        floor: _isMaintenance ? Floor.plantaBaja : _floor,
+        floor: _isMaintenance ? Floor.main : _floor,
         startMin: _start,
         endMin: _end,
         breakMin: breakMinutesFor(startMin: _start, endMin: _end),
@@ -137,7 +137,10 @@ class _ShiftDialogState extends State<ShiftDialog> {
                     : (floor) => setState(() => _floor = floor),
               ),
               if (_isMaintenance)
-                Text('Manteni trabaja siempre en planta baja.', style: muted),
+                Text(
+                  'Manteni trabaja siempre en ${Floor.main.label}.',
+                  style: muted,
+                ),
               const ShiftFormLabel('Estado'),
               Wrap(
                 spacing: AppSpacing.sm,
@@ -178,7 +181,7 @@ class _ShiftDialogState extends State<ShiftDialog> {
                   if (value == null) return;
                   setState(() {
                     _position = value;
-                    if (_isMaintenance) _floor = Floor.plantaBaja;
+                    if (_isMaintenance) _floor = Floor.main;
                   });
                 },
               ),

@@ -63,13 +63,13 @@ class ShiftTimeline extends StatelessWidget {
       final axis = serviceAxisMinute(shift.startMin);
       if (earliest == null || axis < earliest) earliest = axis;
     }
-    return earliest ?? Schedule.openHour * 60;
+    return earliest ?? Schedule.openMin;
   }
 
-  /// Fin del eje: al menos las 04:00 del día siguiente, ampliado si algún
-  /// turno termina más tarde.
+  /// Fin del eje: al menos la hora de cierre, ampliado si algún turno termina
+  /// más tarde.
   int _axisEnd(int axisStart) {
-    var latest = 28 * 60;
+    var latest = serviceAxisMinute(Schedule.closeMin);
     for (final shift in shifts) {
       final axis = serviceAxisMinute(shift.endMin);
       if (axis > latest) latest = axis;
