@@ -35,7 +35,7 @@ class TeamSummary extends StatelessWidget {
         Expanded(
           child: AppStatTile(
             value: '$areas/${Floor.values.length}',
-            label: 'Áreas',
+            label: context.legacyUi ? 'Áreas' : 'Áreas con turno',
             icon: Icons.storefront_outlined,
             tone: AppTone.neutral,
             dense: true,

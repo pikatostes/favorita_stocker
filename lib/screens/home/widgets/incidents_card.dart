@@ -168,15 +168,12 @@ class _IncidentsCardState extends State<IncidentsCard> {
           children: legacy
               ? _legacyBody(theme, summary, active)
               : [
-                  for (final incident in active) _row(theme, incident),
-                  if (active.isNotEmpty) const SizedBox(height: AppSpacing.xs),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: AppSpacing.md,
-                    runSpacing: AppSpacing.sm,
+                  // Resumen y acción juntos, bajo la cabecera: al final de la
+                  // lista el botón quedaba suelto.
+                  Row(
                     children: [
-                      MutedText(summary),
+                      Expanded(child: MutedText(summary)),
+                      const SizedBox(width: AppSpacing.md),
                       OutlinedButton.icon(
                         onPressed: () => _openList(startNew: true),
                         icon: const Icon(Icons.add_alert_outlined, size: 18),
@@ -184,6 +181,8 @@ class _IncidentsCardState extends State<IncidentsCard> {
                       ),
                     ],
                   ),
+                  if (active.isNotEmpty) const SizedBox(height: AppSpacing.xs),
+                  for (final incident in active) _row(theme, incident),
                 ],
         );
       },

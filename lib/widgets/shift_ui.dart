@@ -44,7 +44,28 @@ class DayStartLine extends StatelessWidget {
   final DayShiftStart start;
   final bool dense;
 
-  const DayStartLine({super.key, required this.start, this.dense = false});
+  /// Indica las plantas en lugar de las personas, para cuando el equipo y sus
+  /// horas ya se ven debajo.
+  final bool byFloor;
+
+  const DayStartLine({
+    super.key,
+    required this.start,
+    this.dense = false,
+    this.byFloor = false,
+  });
+
+  String get _label {
+    if (!byFloor) {
+      return 'Entrada más temprana ${start.timeLabel} · ${start.workersLabel}';
+    }
+    final floors = start.shifts.map((shift) => shift.floor).toSet();
+    return 'Primera entrada ${start.timeLabel} · '
+        '${[
+      for (final floor in Floor.values)
+        if (floors.contains(floor)) floor.label,
+    ].join(', ')}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +94,7 @@ class DayStartLine extends StatelessWidget {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              'Entrada más temprana ${start.timeLabel} · ${start.workersLabel}',
+              _label,
               key: const ValueKey('day-start-line'),
               style: (dense
                       ? theme.textTheme.bodySmall
@@ -104,6 +125,9 @@ class FloorShiftTabs extends StatelessWidget {
   final Widget? emptyAction;
   final Set<Floor> noOpener;
 
+  /// Acción del aviso de una planta sin nadie que pueda abrirla.
+  final Widget? noOpenerAction;
+
   const FloorShiftTabs({
     super.key,
     required this.shifts,
@@ -111,6 +135,7 @@ class FloorShiftTabs extends StatelessWidget {
     required this.emptyLabel,
     this.emptyAction,
     this.noOpener = const {},
+    this.noOpenerAction,
   });
 
   @override
@@ -175,14 +200,20 @@ class FloorShiftTabs extends StatelessWidget {
                           _TeamGrid(shifts: floorShifts, avatars: avatars),
                         if (noOpener.contains(floor))
                           Padding(
-                            padding: const EdgeInsets.only(top: 6),
+                            padding: EdgeInsets.only(
+                              top: context.legacyUi ? 6 : AppSpacing.md,
+                            ),
                             child: AlertBanner(
                               message: context.legacyUi
                                   ? 'Sin opener en ${floor.label}.'
-                                  : 'Falta alguien que pueda abrir '
-                                      '${floor.label}',
+                                  : 'Nadie de ${floor.label} tiene permiso '
+                                      'para abrir ese día',
+                              icon: context.legacyUi
+                                  ? null
+                                  : Icons.key_off_outlined,
                               tone: AppTone.warning,
                               dense: true,
+                              action: noOpenerAction,
                             ),
                           ),
                       ],
@@ -205,8 +236,36 @@ class _TeamGrid extends StatelessWidget {
 
   const _TeamGrid({required this.shifts, required this.avatars});
 
+  /// Ancho mínimo de una fila con nombre, horario y puesto.
+  static const _rowWidth = 260.0;
+
+  /// Filas con el nombre completo, en una o varias columnas.
+  Widget _rows() => LayoutBuilder(
+        builder: (context, constraints) {
+          final columns =
+              (constraints.maxWidth / _rowWidth).floor().clamp(1, 3);
+          final width =
+              (constraints.maxWidth - AppSpacing.lg * (columns - 1)) / columns;
+          return Wrap(
+            spacing: AppSpacing.lg,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final shift in shifts)
+                SizedBox(
+                  width: width.floorToDouble(),
+                  child: _MemberRow(
+                    shift: shift,
+                    avatarPath: avatars[shift.userId],
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (!context.legacyUi) return _rows();
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = (constraints.maxWidth / 78).floor().clamp(2, 6);
@@ -231,6 +290,51 @@ class _TeamGrid extends StatelessWidget {
   }
 }
 
+/// Persona del equipo con su nombre completo, su horario y su puesto.
+class _MemberRow extends StatelessWidget {
+  final Shift shift;
+  final String? avatarPath;
+
+  const _MemberRow({required this.shift, this.avatarPath});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final name = shift.userName.trim();
+    return Row(
+      children: [
+        UserAvatar(
+          path: avatarPath,
+          name: name,
+          radius: 19,
+          backgroundColor: theme.colorScheme.primaryContainer,
+          foregroundColor: theme.colorScheme.onPrimaryContainer,
+          textStyle: theme.textTheme.titleSmall,
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name.isEmpty ? 'Sin nombre' : name,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              MutedText(shift.timeLabel),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        StatusPill(label: shift.positionName, dense: true),
+      ],
+    );
+  }
+}
+
+/// Avatar con el nombre debajo, del modo legacy.
 class _MemberTile extends StatelessWidget {
   final Shift shift;
   final String? avatarPath;

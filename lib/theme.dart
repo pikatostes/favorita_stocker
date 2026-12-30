@@ -539,6 +539,7 @@ ThemeData _themeFrom(ColorScheme scheme, {AppSemanticColors? semantic}) {
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => textTheme.labelSmall?.copyWith(
+          letterSpacing: 0,
           color: states.contains(WidgetState.selected)
               ? scheme.onSurface
               : scheme.onSurfaceVariant,
@@ -555,9 +556,8 @@ ThemeData _themeFrom(ColorScheme scheme, {AppSemanticColors? semantic}) {
               : scheme.onSurfaceVariant,
         ),
       ),
-      indicatorShape: StadiumBorder(
-        side: BorderSide(color: ink, width: AppCartoon.borderThin),
-      ),
+      // Sin contorno: con él, el óvalo pesaba más que el resto de la barra.
+      indicatorShape: const StadiumBorder(),
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: scheme.surfaceContainerLow,

@@ -24,8 +24,9 @@ class AdminHomeGrid extends StatefulWidget {
   final VoidCallback onGenerate;
   final VoidCallback onPublish;
 
-  /// Accesos directos desde los estados vacíos.
+  /// Accesos directos desde los estados vacíos y los avisos.
   final VoidCallback? onOpenShifts;
+  final VoidCallback? onOpenUsers;
   final VoidCallback? onOpenList;
 
   /// Carga alternativa del consumo para las pruebas.
@@ -38,6 +39,7 @@ class AdminHomeGrid extends StatefulWidget {
     required this.onGenerate,
     required this.onPublish,
     this.onOpenShifts,
+    this.onOpenUsers,
     this.onOpenList,
     this.loadConsumption,
   });
@@ -77,6 +79,7 @@ class _AdminHomeGridState extends State<AdminHomeGrid> {
         key: _tonightKey,
         data: widget.data,
         onOpenShifts: widget.onOpenShifts,
+        onOpenUsers: widget.onOpenUsers,
       );
 
   Widget get _incidents => IncidentsCard(
@@ -100,6 +103,7 @@ class _AdminHomeGridState extends State<AdminHomeGrid> {
         working: widget.working,
         onGenerate: widget.onGenerate,
         onPublish: widget.onPublish,
+        onOpenUsers: widget.onOpenUsers,
         horizontal: horizontal,
       );
 

@@ -46,6 +46,9 @@ abstract final class AppBreakpoints {
   /// Ancho de la barra inferior en móvil (sin contar el área segura).
   static const double bottomBarHeight = 66;
 
+  /// Aire bajo las etiquetas de la barra inferior.
+  static const double bottomBarInset = 6;
+
   /// Ancho del menú lateral compacto (tablet).
   static const double railWidth = 88;
 
@@ -102,14 +105,16 @@ abstract final class AppRadii {
 /// Trazo «cartoon»: contornos gruesos y sombra dura, como pegatinas impresas.
 abstract final class AppCartoon {
   /// Tarjetas, diálogos y carteles. La guía propone 3 px; en un panel con
-  /// muchas tarjetas pesa demasiado y se queda en 2.
-  static const double border = 2;
+  /// muchas tarjetas pesa demasiado y se queda en 1,5.
+  static const double border = 1.5;
 
   /// Controles, insignias y elementos repetidos en listas densas.
   static const double borderThin = 1.5;
 
-  static const double shadow = 4;
-  static const double shadowThin = 2;
+  /// Desplazamiento de la sombra. Corto: en tarjetas apiladas, una sombra
+  /// mayor se lee como una franja negra entre una y otra.
+  static const double shadow = 2.5;
+  static const double shadowThin = 1.5;
 }
 
 /// Medidas mínimas de interacción táctil.
@@ -365,6 +370,11 @@ extension AppLayoutContext on BuildContext {
 
   /// `true` si se muestra la interfaz anterior al rediseño.
   bool get legacyUi => Theme.of(this).legacyUi;
+
+  /// Un texto y un botón no caben lado a lado en [width] con el tamaño de
+  /// letra actual: el botón debe ir debajo.
+  bool stacksAction(double width) =>
+      width / (MediaQuery.textScalerOf(this).scale(14) / 14) < 270;
 
   /// Colores de un día cerrado por excepción en los calendarios.
   ({Color fill, Color text}) get closedDayColors {

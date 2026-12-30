@@ -15,7 +15,15 @@ class AdminTonightCard extends StatelessWidget {
   /// Abre el horario en la noche de foco.
   final VoidCallback? onOpenShifts;
 
-  const AdminTonightCard({super.key, required this.data, this.onOpenShifts});
+  /// Abre el listado de usuarios, donde se decide quién puede abrir.
+  final VoidCallback? onOpenUsers;
+
+  const AdminTonightCard({
+    super.key,
+    required this.data,
+    this.onOpenShifts,
+    this.onOpenUsers,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -49,15 +57,22 @@ class AdminTonightCard extends StatelessWidget {
           people: data.focusShifts.length,
           areas: areas,
         ),
-        if (dayStart != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          DayStartLine(start: dayStart, dense: true),
+        // Con una sola área, la hora ya está junto a cada persona.
+        if (dayStart != null && (legacy || areas > 1)) ...[
+          SizedBox(height: legacy ? AppSpacing.md : AppSpacing.sm),
+          DayStartLine(start: dayStart, dense: true, byFloor: !legacy),
         ],
         const SizedBox(height: AppSpacing.md),
         FloorShiftTabs(
           shifts: data.focusShifts,
           avatars: AppUser.avatarPaths(data.users),
           noOpener: data.floorsWithoutOpener,
+          noOpenerAction: onOpenUsers == null || legacy
+              ? null
+              : TextButton(
+                  onPressed: onOpenUsers,
+                  child: const Text('Asignar'),
+                ),
           emptyLabel: legacy
               ? 'Sin turnos generados en esta planta.'
               : 'Sin turnos en esta planta',

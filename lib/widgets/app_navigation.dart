@@ -154,8 +154,7 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
           ),
         ),
       ),
-      child: SafeArea(
-        top: false,
+      child: _BottomBarBase(
         child: NavigationBar(
           selectedIndex: widget.selectedIndex,
           onDestinationSelected: widget.onSelected,
@@ -678,6 +677,28 @@ class _ProfileFooter extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Fondo de la barra inferior: respeta el área segura y deja aire bajo las
+/// etiquetas en los móviles que no la tienen.
+class _BottomBarBase extends StatelessWidget {
+  final Widget child;
+
+  const _BottomBarBase({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (theme.legacyUi) return SafeArea(top: false, child: child);
+    return ColoredBox(
+      color: theme.colorScheme.surfaceContainerLow,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: AppBreakpoints.bottomBarInset),
+        child: child,
       ),
     );
   }

@@ -20,7 +20,11 @@ class TurnosScreen extends StatefulWidget {
   /// Aviso de turno que debe abrir el horario en una fecha concreta.
   final NoticeTarget? notice;
 
-  const TurnosScreen({super.key, this.notice});
+  /// Al aumentar, muestra la pestaña Usuarios.
+  final int usersSeq;
+
+  const TurnosScreen({super.key, this.notice, this.usersSeq = 0});
+
   @override
   State<TurnosScreen> createState() => _TurnosScreenState();
 }
@@ -37,7 +41,12 @@ class _TurnosScreenState extends State<TurnosScreen>
   void initState() {
     super.initState();
     _isAdmin = _hasAdminRole;
-    _tabs = TabController(length: _isAdmin ? 3 : 2, vsync: this);
+    _tabs = TabController(
+      length: _isAdmin ? 3 : 2,
+      vsync: this,
+      initialIndex:
+          widget.usersSeq > 0 ? TurnoTab.users.index : TurnoTab.schedule.index,
+    );
     AuthController.i.addListener(_onAuthChanged);
     _applyNotice(widget.notice);
   }
@@ -47,6 +56,11 @@ class _TurnosScreenState extends State<TurnosScreen>
     super.didUpdateWidget(oldWidget);
     if (widget.notice?.seq != oldWidget.notice?.seq) {
       _applyNotice(widget.notice);
+    }
+    if (widget.usersSeq != oldWidget.usersSeq) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _tabs.animateTo(TurnoTab.users.index);
+      });
     }
   }
 

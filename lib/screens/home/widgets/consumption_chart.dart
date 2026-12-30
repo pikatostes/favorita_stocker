@@ -203,6 +203,17 @@ int consumptionAxisMax(Iterable<List<int>> series) {
   return max > typical * 1.6 ? typical : max;
 }
 
+/// Valores que quedan por encima del eje, de mayor a menor.
+List<({int index, String name, int value})> consumptionPeaks(
+  Iterable<ConsumptionSeries> series,
+  int axisTop,
+) =>
+    [
+      for (final item in series)
+        for (final (index, value) in item.values.indexed)
+          if (value > axisTop) (index: index, name: item.name, value: value),
+    ]..sort((a, b) => b.value.compareTo(a.value));
+
 /// Gráfica de líneas del consumo. Al pasar el ratón, tocar o arrastrar muestra
 /// los valores de todos los productos en ese punto.
 class ConsumptionChart extends StatefulWidget {
@@ -324,14 +335,44 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
           children: [
             chart,
             const SizedBox(height: AppSpacing.xs),
-            MutedText(
-              'Los picos por encima de '
-              '${NumberFormat.decimalPattern('es').format(layout.top)} uds '
-              'están recortados; se indica su valor.',
-            ),
+            _peakNote(layout.top),
           ],
         );
       },
+    );
+  }
+
+  /// Dice qué pico se sale de la escala, cuándo y de qué producto. No supone
+  /// la causa: puede ser una noche fuerte o un error al apuntar la lista.
+  Widget _peakNote(int top) {
+    final number = NumberFormat.decimalPattern('es');
+    final peaks = consumptionPeaks(widget.series, top);
+    final peak = peaks.first;
+    final date = widget.buckets[peak.index];
+    final when = switch (widget.bucket) {
+      ConsumptionBucket.night => 'el ${formatDayMonth(date)}',
+      ConsumptionBucket.week => 'en la semana del ${formatDayMonth(date)}',
+      ConsumptionBucket.month => 'en ${formatMonthLabel(date).toLowerCase()}',
+    };
+    final others = peaks.length - 1;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          Icons.trending_up,
+          size: 16,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(
+          child: MutedText(
+            'Pico inusual $when: ${number.format(peak.value)} uds de '
+            '${peak.name}'
+            '${others == 0 ? '' : ' (y $others más)'}. Se recorta en la '
+            'gráfica; revisa la lista si no te cuadra.',
+          ),
+        ),
+      ],
     );
   }
 

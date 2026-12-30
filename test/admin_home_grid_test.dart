@@ -85,6 +85,7 @@ Future<void> _pump(
   WidgetTester tester,
   double width, {
   VoidCallback? onOpenShifts,
+  VoidCallback? onOpenUsers,
 }) async {
   tester.view.physicalSize = Size(width, 1500);
   tester.view.devicePixelRatio = 1;
@@ -100,6 +101,7 @@ Future<void> _pump(
           onGenerate: () {},
           onPublish: () {},
           onOpenShifts: onOpenShifts,
+          onOpenUsers: onOpenUsers,
           loadConsumption: _load,
         ),
       ),
@@ -157,6 +159,23 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Asignar turnos'));
     expect(opened, 1);
+  });
+
+  testWidgets('la previsión despliega el resto de productos', (tester) async {
+    await _pump(tester, 343);
+    expect(find.text('Royal Bliss'), findsNothing);
+    await tester.tap(find.text('y 2 productos más'));
+    await tester.pumpAndSettle();
+    expect(find.text('Royal Bliss'), findsWidgets);
+    expect(find.text('Ver menos'), findsOneWidget);
+  });
+
+  testWidgets('el aviso de apertura lleva a los usuarios', (tester) async {
+    var opened = 0;
+    await _pump(tester, 343, onOpenUsers: () => opened++);
+    await tester.tap(find.text('Asignar').first);
+    expect(opened, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('al redimensionar conserva los productos elegidos', (

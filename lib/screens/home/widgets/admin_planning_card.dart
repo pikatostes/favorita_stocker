@@ -12,6 +12,9 @@ class AdminPlanningCard extends StatelessWidget {
   final VoidCallback onGenerate;
   final VoidCallback onPublish;
 
+  /// Abre el listado de usuarios para asignar los puestos que faltan.
+  final VoidCallback? onOpenUsers;
+
   /// Contadores y acciones a la izquierda y avisos a la derecha, para franjas
   /// anchas.
   final bool horizontal;
@@ -22,8 +25,23 @@ class AdminPlanningCard extends StatelessWidget {
     required this.working,
     required this.onGenerate,
     required this.onPublish,
+    this.onOpenUsers,
     this.horizontal = false,
   });
+
+  /// Por qué no hay nada que publicar y qué hace falta para que lo haya.
+  String get _noDraftsReason {
+    final pending = data.openDaysWithoutShifts;
+    if (data.monthShifts.isEmpty) {
+      return pending == 0
+          ? 'Sin borradores: no quedan días de apertura este mes'
+          : 'Sin borradores: aún no has generado el mes';
+    }
+    return pending == 0
+        ? 'Sin borradores: todos los turnos ya están publicados'
+        : 'Sin borradores: lo generado ya está publicado y '
+            '${pending == 1 ? 'falta 1 día' : 'faltan $pending días'}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,10 +85,22 @@ class AdminPlanningCard extends StatelessWidget {
     final alert = warnings.isEmpty
         ? null
         : AlertBanner(
-            title: 'Revisar planificación',
+            // Cada aviso ya dice qué falta: el título solo ocupaba una línea.
+            title: legacy ? 'Revisar planificación' : null,
             message: warnings.join('\n'),
             tone: AppTone.warning,
             dense: true,
+            action: legacy ||
+                    onOpenUsers == null ||
+                    (data.hasEligibleUsers && data.activeUsersWithoutRole == 0)
+                ? null
+                : TextButton(
+                    onPressed: onOpenUsers,
+                    child: const Text(
+                      'Asignar',
+                      semanticsLabel: 'Asignar puesto',
+                    ),
+                  ),
           );
     // Solo se destaca el paso que toca: publicar si hay borradores; generar si
     // quedan noches sin cubrir. En modo legacy se destaca siempre generar.
@@ -89,37 +119,49 @@ class AdminPlanningCard extends StatelessWidget {
                 icon: generateIcon,
                 label: generateLabel,
               );
-    final actions = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            if (legacy) ...[
-              generate,
-              OutlinedButton.icon(
-                onPressed: working || counts.drafts == 0 ? null : onPublish,
-                icon: const Icon(Icons.publish, size: 18),
-                label: const Text('Publicar mes'),
-              ),
-            ] else ...[
-              if (counts.drafts > 0)
-                FilledButton.icon(
-                  onPressed: working ? null : onPublish,
+    final gap = SizedBox(height: legacy ? AppSpacing.md : AppSpacing.sm);
+    final actions = !legacy && counts.drafts == 0
+        ? LayoutBuilder(
+            builder: (context, constraints) =>
+                context.stacksAction(constraints.maxWidth)
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          generate,
+                          const SizedBox(height: AppSpacing.xs),
+                          MutedText(_noDraftsReason),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          generate,
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(child: MutedText(_noDraftsReason)),
+                        ],
+                      ),
+          )
+        : Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              if (legacy) ...[
+                generate,
+                OutlinedButton.icon(
+                  onPressed: working || counts.drafts == 0 ? null : onPublish,
                   icon: const Icon(Icons.publish, size: 18),
-                  label: Text('Publicar mes (${counts.drafts})'),
+                  label: const Text('Publicar mes'),
                 ),
-              generate,
+              ] else ...[
+                if (counts.drafts > 0)
+                  FilledButton.icon(
+                    onPressed: working ? null : onPublish,
+                    icon: const Icon(Icons.publish, size: 18),
+                    label: Text('Publicar mes (${counts.drafts})'),
+                  ),
+                generate,
+              ],
             ],
-          ],
-        ),
-        if (counts.drafts == 0 && !legacy) ...[
-          const SizedBox(height: AppSpacing.sm),
-          const MutedText('No hay borradores pendientes de publicar'),
-        ],
-      ],
-    );
+          );
 
     return AppSectionCard(
       icon: Icons.event_note,
@@ -150,11 +192,8 @@ class AdminPlanningCard extends StatelessWidget {
             ]
           : [
               stats,
-              if (alert != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                alert,
-              ],
-              const SizedBox(height: AppSpacing.md),
+              if (alert != null) ...[gap, alert],
+              gap,
               actions,
             ],
     );

@@ -182,7 +182,13 @@ void main() {
                   '2026-10-${'$day'.padLeft(2, '0')}': {1: 90},
               },
             ));
-    expect(find.textContaining('están recortados'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Pico inusual en la semana del 2 nov: 9.000 uds de '
+        '${_products.first.name}',
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

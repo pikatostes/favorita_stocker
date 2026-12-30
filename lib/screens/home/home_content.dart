@@ -29,6 +29,7 @@ class HomeContent extends StatelessWidget {
   final VoidCallback? onOpenTasks;
   final ValueChanged<AppNotice>? onOpenNotice;
   final VoidCallback? onOpenShifts;
+  final VoidCallback? onOpenUsers;
   final VoidCallback? onOpenList;
   final ValueChanged<DateTime>? onOpenCalendar;
 
@@ -43,6 +44,7 @@ class HomeContent extends StatelessWidget {
     this.onOpenTasks,
     this.onOpenNotice,
     this.onOpenShifts,
+    this.onOpenUsers,
     this.onOpenList,
     this.onOpenCalendar,
   });
@@ -116,6 +118,7 @@ class HomeContent extends StatelessWidget {
         onGenerate: onGenerate,
         onPublish: onPublish,
         onOpenShifts: onOpenShifts,
+        onOpenUsers: onOpenUsers,
         onOpenList: onOpenList,
       );
     }

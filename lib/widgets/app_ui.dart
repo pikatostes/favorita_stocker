@@ -23,7 +23,11 @@ import 'retro_art.dart';
         )
       : (
           color: scheme.surfaceContainerHigh,
-          shape: CartoonBorder(side: side, radius: AppRadii.lg),
+          shape: CartoonBorder(
+            side: side,
+            radius: AppRadii.lg,
+            shadow: AppCartoon.shadow,
+          ),
         );
 }
 
@@ -246,7 +250,16 @@ class AlertBanner extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => action == null || context.legacyUi
+      ? _banner(context, stacked: false)
+      : LayoutBuilder(
+          builder: (context, constraints) => _banner(
+            context,
+            stacked: context.stacksAction(constraints.maxWidth),
+          ),
+        );
+
+  Widget _banner(BuildContext context, {required bool stacked}) {
     final theme = Theme.of(context);
     final colors = appToneColors(context, tone);
     final fallbackIcon = switch (tone) {
@@ -256,15 +269,18 @@ class AlertBanner extends StatelessWidget {
       AppTone.info => Icons.info_outline,
       AppTone.neutral => Icons.circle_outlined,
     };
+    final legacy = theme.legacyUi;
     return Container(
       padding: EdgeInsets.all(dense ? 10 : AppSpacing.md),
       decoration: BoxDecoration(
         color: colors.background,
         borderRadius: BorderRadius.circular(AppRadii.md),
-        border: theme.legacyUi ? Border.all(color: colors.border) : null,
+        border: legacy ? Border.all(color: colors.border) : null,
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: action == null || legacy || stacked
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
           Icon(
             icon ?? fallbackIcon,
@@ -294,17 +310,30 @@ class AlertBanner extends StatelessWidget {
                           : theme.textTheme.bodyMedium)
                       ?.copyWith(color: colors.foreground),
                 ),
+                if (action != null && stacked) _action(theme, colors),
               ],
             ),
           ),
-          if (action != null) ...[
+          if (action != null && !stacked) ...[
             const SizedBox(width: AppSpacing.sm),
-            action!,
+            _action(theme, colors),
           ],
         ],
       ),
     );
   }
+
+  Widget _action(ThemeData theme, AppToneColors colors) => theme.legacyUi
+      ? action!
+      // El rojo de los enlaces no se lee sobre mostaza ni melocotón.
+      : TextButtonTheme(
+          data: TextButtonThemeData(
+            style: TextButton.styleFrom(
+              foregroundColor: colors.foreground,
+            ).merge(theme.textButtonTheme.style),
+          ),
+          child: action!,
+        );
 }
 
 /// Dato destacado con etiqueta e icono. Se usa en dashboards y resúmenes.

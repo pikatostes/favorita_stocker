@@ -7,20 +7,31 @@ import '../../../formats.dart';
 import '../../../widgets/app_ui.dart';
 
 /// Qué reponer para la próxima noche, según la previsión de consumo.
-class AdminForecastCard extends StatelessWidget {
+class AdminForecastCard extends StatefulWidget {
   final HomeData data;
+
+  /// Productos visibles antes de desplegar el resto.
   final int maxItems;
 
   const AdminForecastCard({super.key, required this.data, this.maxItems = 5});
 
   @override
+  State<AdminForecastCard> createState() => _AdminForecastCardState();
+}
+
+class _AdminForecastCardState extends State<AdminForecastCard> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final number = NumberFormat.decimalPattern('es');
+    final data = widget.data;
     final result = data.forecast;
     final all = result?.items ?? const [];
-    final items = all.take(maxItems).toList();
-    final hidden = all.length - items.length;
+    final hidden = all.length - widget.maxItems;
+    final items = _expanded ? all : all.take(widget.maxItems).toList();
+    final more = hidden == 1 ? 'y 1 producto más' : 'y $hidden productos más';
 
     return AppSectionCard(
       icon: Icons.insights,
@@ -76,9 +87,34 @@ class AdminForecastCard extends StatelessWidget {
             ),
           if (hidden > 0) ...[
             const SizedBox(height: AppSpacing.xs),
-            MutedText(
-              hidden == 1 ? 'y 1 producto más' : 'y $hidden productos más',
-            ),
+            if (theme.legacyUi)
+              MutedText(more)
+            else ...[
+              const Divider(height: AppSpacing.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    backgroundColor: theme.colorScheme.surfaceContainerHigh,
+                    foregroundColor: theme.colorScheme.onSurface,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 6,
+                    ),
+                    textStyle: theme.textTheme.labelMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  iconAlignment: IconAlignment.end,
+                  icon: Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                  ),
+                  label: Text(_expanded ? 'Ver menos' : more),
+                ),
+              ),
+            ],
           ],
         ],
       ],

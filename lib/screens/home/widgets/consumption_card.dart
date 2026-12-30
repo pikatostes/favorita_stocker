@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -50,6 +51,7 @@ class ConsumptionCard extends StatefulWidget {
 
 class _ConsumptionCardState extends State<ConsumptionCard> {
   static const _defaultProducts = 3;
+  static const _compactLabel = EdgeInsets.symmetric(horizontal: 2);
 
   /// Anchos de la tarjeta a partir de los que las métricas van en rejilla y en
   /// un panel lateral.
@@ -251,26 +253,48 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
         label: const Text('Elegir productos'),
       );
 
-  Widget _filters({required bool withProducts}) => Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final preset in ConsumptionPreset.values)
-            ChoiceChip(
-              label: Text(preset.label),
-              selected: _preset == preset,
-              onSelected: (_) =>
-                  _changeRange(ConsumptionRange.preset(preset, _now), preset),
-            ),
+  /// En el carril ([compact]) los filtros van más juntos para que asome el
+  /// siguiente.
+  List<Widget> _rangeChips({bool compact = false}) => [
+        for (final preset in ConsumptionPreset.values)
           ChoiceChip(
-            label: const Text('Personalizado'),
-            selected: _preset == null,
-            onSelected: (_) => _pickRange(),
+            showCheckmark: !compact,
+            labelPadding: compact ? _compactLabel : null,
+            label: Text(preset.label),
+            selected: _preset == preset,
+            onSelected: (_) =>
+                _changeRange(ConsumptionRange.preset(preset, _now), preset),
           ),
-          if (withProducts) _productsButton(),
+        ChoiceChip(
+          showCheckmark: !compact,
+          labelPadding: compact ? _compactLabel : null,
+          label: const Text('Personalizado'),
+          selected: _preset == null,
+          onSelected: (_) => _pickRange(),
+        ),
+      ];
+
+  Widget _filters({required bool withProducts}) {
+    if (withProducts && !context.legacyUi) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _ChipRail(children: _rangeChips(compact: true)),
+          const SizedBox(height: AppSpacing.xs),
+          _productsButton(),
         ],
       );
+    }
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ..._rangeChips(),
+        if (withProducts) _productsButton(),
+      ],
+    );
+  }
 
   Widget _content(ConsumptionStats stats) {
     final range = stats.range;
@@ -398,6 +422,64 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
   }
 }
 
+/// Fila de filtros que se desplaza en horizontal, también con el ratón. El
+/// borde se desvanece mientras queden filtros por ver.
+class _ChipRail extends StatefulWidget {
+  final List<Widget> children;
+
+  const _ChipRail({required this.children});
+
+  @override
+  State<_ChipRail> createState() => _ChipRailState();
+}
+
+class _ChipRailState extends State<_ChipRail> {
+  static const _fade = 36.0;
+
+  bool _more = false;
+
+  bool _update(ScrollMetrics metrics) {
+    final more = metrics.extentAfter > 1;
+    if (more != _more) setState(() => _more = more);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) => LinearGradient(
+          colors: [Colors.black, _more ? Colors.transparent : Colors.black],
+          stops: [
+            bounds.width <= _fade ? 0 : 1 - _fade / bounds.width,
+            1,
+          ],
+        ).createShader(bounds),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: PointerDeviceKind.values.toSet(),
+            scrollbars: false,
+          ),
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (notice) => _update(notice.metrics),
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: (notice) => _update(notice.metrics),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < widget.children.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      widget.children[i],
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
 class _Message extends StatelessWidget {
   final String text;
 
@@ -474,11 +556,21 @@ class _ProductMetrics extends StatelessWidget {
             children: [
               title,
               if (stacked) total,
-              MutedText(
-                stacked
-                    ? 'Media $average/noche\nMáximo $best'
-                    : 'Media $average/noche · Máximo $best en una noche',
-              ),
+              if (stacked || theme.legacyUi)
+                MutedText(
+                  stacked
+                      ? 'Media $average/noche\nMáximo $best'
+                      : 'Media $average/noche · Máximo $best en una noche',
+                )
+              else
+                // Cada dato salta de línea entero, sin palabras sueltas.
+                Wrap(
+                  spacing: AppSpacing.md,
+                  children: [
+                    MutedText('Media $average/noche'),
+                    MutedText('Máximo $best/noche'),
+                  ],
+                ),
             ],
           ),
         ),

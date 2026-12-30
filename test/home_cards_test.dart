@@ -191,8 +191,8 @@ void main() {
     )));
     expect(find.widgetWithText(FilledButton, 'Generar mes'), findsOneWidget);
     expect(find.textContaining('Publicar mes'), findsNothing);
-    expect(
-        find.text('No hay borradores pendientes de publicar'), findsOneWidget);
+    expect(find.textContaining('Sin borradores: lo generado ya está publicado'),
+        findsOneWidget);
   });
 
   group('QuantityStepper', () {

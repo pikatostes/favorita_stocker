@@ -99,70 +99,86 @@ class HomeHeader extends StatelessWidget {
                 width: AppCartoon.border,
               ),
               radius: AppRadii.lg,
+              shadow: AppCartoon.shadow,
             ),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 20, 8),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final compact = constraints.maxWidth < 700;
-                      final pill = StatusPill(
-                        label: status.label,
-                        icon: status.icon,
-                        tone: status.tone,
-                      );
-                      final detail = Text(
-                        status.detail,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: ink,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      );
-                      if (compact) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 700;
+                final pill = StatusPill(
+                  label: status.label,
+                  icon: status.icon,
+                  tone: status.tone,
+                );
+                final detail = Text(
+                  status.detail,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                );
+                if (compact) {
+                  // El ajedrezado separa a la persona del estado del bar y,
+                  // lejos de las esquinas redondeadas, no se recorta.
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Row(
                           children: [
-                            Row(
-                              children: [
-                                const RetroMascot(height: 52),
-                                const SizedBox(width: AppSpacing.md),
-                                Expanded(child: greeting),
-                                NotificationBell(onOpenNotice: onOpenNotice),
-                                avatar,
-                              ],
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            Wrap(
-                              spacing: AppSpacing.sm,
-                              runSpacing: AppSpacing.xs,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [pill, detail],
-                            ),
+                            const RetroMascot(height: 52),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(child: greeting),
+                            NotificationBell(onOpenNotice: onOpenNotice),
+                            const SizedBox(width: AppSpacing.xs),
+                            avatar,
                           ],
-                        );
-                      }
-                      return Row(
+                        ),
+                      ),
+                      const CheckerStrip(cell: 5),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          16,
+                          10,
+                          16,
+                          10 + AppCartoon.shadow,
+                        ),
+                        child: Wrap(
+                          spacing: AppSpacing.lg,
+                          runSpacing: AppSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [pill, detail],
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 20, 8),
+                      child: Row(
                         children: [
                           const RetroMascot(height: 56),
                           const SizedBox(width: AppSpacing.md),
                           Expanded(child: greeting),
                           const SizedBox(width: AppSpacing.lg),
                           pill,
-                          const SizedBox(width: AppSpacing.sm),
+                          const SizedBox(width: AppSpacing.md),
                           detail,
-                          const SizedBox(width: AppSpacing.lg),
+                          const SizedBox(width: AppSpacing.xl),
                           NotificationBell(onOpenNotice: onOpenNotice),
                           const SizedBox(width: AppSpacing.xs),
                           avatar,
                         ],
-                      );
-                    },
-                  ),
-                ),
-                const CheckerStrip(cell: 5),
-                const SizedBox(height: AppCartoon.shadow),
-              ],
+                      ),
+                    ),
+                    const CheckerStrip(cell: 5),
+                    // Por debajo de la curva de las esquinas, que lo cortaría.
+                    const SizedBox(height: AppSpacing.md + AppCartoon.shadow),
+                  ],
+                );
+              },
             ),
           ),
           if (isAdmin) _NextSpecialLine(data: data, onOpen: onOpenCalendar),
@@ -223,26 +239,50 @@ class _NextSpecialLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final next = _nextSpecial(data);
     if (next == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed:
-              onOpen == null ? null : () => onOpen!(DateTime.parse(next.date)),
-          icon: const Icon(Icons.event_outlined, size: 18),
-          label: Text(
-            '${next.label} · Ver calendario',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: TextButton(
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs,
           ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+          ),
+        ),
+        onPressed:
+            onOpen == null ? null : () => onOpen!(DateTime.parse(next.date)),
+        // El enlace ocupa su propia columna: nunca salta solo a otra línea.
+        child: Row(
+          children: [
+            const Icon(Icons.event_outlined, size: 20),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    next.title,
+                    style: theme.textTheme.labelLarge
+                        ?.copyWith(color: theme.colorScheme.onSurface),
+                  ),
+                  MutedText(next.detail, maxLines: 2),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            const Text('Ver calendario', maxLines: 1, softWrap: false),
+            const Icon(Icons.chevron_right, size: 18),
+          ],
         ),
       ),
     );
   }
 }
 
-({String date, String label})? _nextSpecial(HomeData data) {
+({String date, String title, String detail})? _nextSpecial(HomeData data) {
   final todayKey = Schedule.fmt(Schedule.day(data.now));
   final upcoming = data.special.entries
       .where((entry) => entry.key.compareTo(todayKey) >= 0)
@@ -254,7 +294,8 @@ class _NextSpecialLine extends StatelessWidget {
   final action = entry.value.open ? 'Apertura' : 'Cierre';
   return (
     date: entry.key,
-    label: '$action especial el ${formatShortDateIso(entry.key)}'
-        '${note.isEmpty ? '' : ' ($note)'}',
+    title: '$action especial',
+    detail: '${formatShortDateIso(entry.key)}'
+        '${note.isEmpty ? '' : ' · $note'}',
   );
 }

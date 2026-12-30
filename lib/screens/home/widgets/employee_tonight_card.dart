@@ -16,6 +16,7 @@ class EmployeeTonightCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final legacy = context.legacyUi;
     final shifts = data.publishedFocusShifts;
     final areas = shifts.map((shift) => shift.floor).toSet().length;
     final dayStart = DayShiftStart.fromShifts(shifts);
@@ -29,9 +30,10 @@ class EmployeeTonightCard extends StatelessWidget {
           people: shifts.length,
           areas: areas,
         ),
-        if (dayStart != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          DayStartLine(start: dayStart, dense: true),
+        // Con una sola área, la hora ya está junto a cada persona.
+        if (dayStart != null && (legacy || areas > 1)) ...[
+          SizedBox(height: legacy ? AppSpacing.md : AppSpacing.sm),
+          DayStartLine(start: dayStart, dense: true, byFloor: !legacy),
         ],
         const SizedBox(height: AppSpacing.md),
         FloorShiftTabs(

@@ -24,6 +24,9 @@ class HomeDashboard extends StatefulWidget {
 
   /// Abre el horario en un día concreto.
   final ValueChanged<DateTime>? onOpenShifts;
+
+  /// Abre el listado de usuarios.
+  final VoidCallback? onOpenUsers;
   final VoidCallback? onOpenList;
 
   const HomeDashboard({
@@ -31,6 +34,7 @@ class HomeDashboard extends StatefulWidget {
     this.onOpenTasks,
     this.onOpenNotice,
     this.onOpenShifts,
+    this.onOpenUsers,
     this.onOpenList,
   });
 
@@ -206,6 +210,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             onOpenShifts: widget.onOpenShifts == null
                 ? null
                 : () => widget.onOpenShifts!(data.focusDay),
+            onOpenUsers: widget.onOpenUsers,
             onOpenList: widget.onOpenList,
             onOpenCalendar: (day) => Navigator.push(
               context,

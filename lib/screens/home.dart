@@ -40,6 +40,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Último destino pedido al tocar un aviso o al abrir un enlace de Web Push.
   NoticeTarget? _notice;
   int _noticeSeq = 0;
+
+  /// Veces que se ha pedido abrir Turnos en la pestaña Usuarios.
+  int _usersSeq = 0;
   bool _launchHandled = false;
 
   @override
@@ -161,6 +164,10 @@ class _HomeScreenState extends State<HomeScreen> {
               area: NoticeArea.shifts,
               date: Schedule.fmt(day),
             )),
+            onOpenUsers: () {
+              _usersSeq++;
+              _goTo(HomeTab.shifts);
+            },
             onOpenList: () => _goTo(HomeTab.list),
           ),
         HomeTab.list => ListasScreen(
@@ -168,6 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         HomeTab.shifts => TurnosScreen(
             notice: _noticeFor(NoticeArea.shifts),
+            usersSeq: _usersSeq,
           ),
         HomeTab.tasks => TasksScreen(
             notice: _noticeFor(NoticeArea.tasks),
