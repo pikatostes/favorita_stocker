@@ -13,8 +13,7 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
-  test('la paleta diner es la predeterminada', () {
-    expect(selectedPalette.value.id, 'diner');
+  test('la paleta diner es la predeterminada del diseño actual', () {
     expect(AppPalettes.byId('desconocida').id, 'diner');
   });
 

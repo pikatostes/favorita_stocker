@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app_design.dart';
 import '../../../data/home_data.dart';
 import '../../../formats.dart';
+import '../../../legacy/home_header.dart';
 import '../../../notifications.dart';
 import '../../../schedule.dart';
 import '../../../shifts.dart';
@@ -32,6 +33,13 @@ class HomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.legacyUi) {
+      return LegacyHomeHeader(
+        data: data,
+        user: user,
+        onOpenNotice: onOpenNotice,
+      );
+    }
     final theme = Theme.of(context);
     final isAdmin = user?.role == UserRole.admin;
     final rawName =

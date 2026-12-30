@@ -38,6 +38,10 @@ flutter:
   assets:
     - lib/img/
   fonts:
+    # Titulares de la portada en modo legacy (licencia OFL en lib/fonts).
+    - family: BowlbyOne
+      fonts:
+        - asset: lib/fonts/BowlbyOne-Regular.ttf
     # Tipografías de la guía de estilo (licencias OFL en lib/fonts).
     - family: LilitaOne
       fonts:

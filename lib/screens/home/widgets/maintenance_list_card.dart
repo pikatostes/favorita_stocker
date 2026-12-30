@@ -72,7 +72,9 @@ class MaintenanceListCard extends StatelessWidget {
                               : 'Todavía no hay lista montada',
                           maxLines: 2,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: cs.onPrimaryContainer,
+                            color: cs.onPrimaryContainer.withValues(
+                              alpha: theme.legacyUi ? 0.82 : 1,
+                            ),
                           ),
                         ),
                       ],
@@ -159,13 +161,19 @@ class _InfoChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
+          color: context.legacyUi
+              ? foreground.withValues(alpha: 0.08)
+              : Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(AppRadii.pill),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: foreground),
+            Icon(
+              icon,
+              size: 14,
+              color: foreground.withValues(alpha: context.legacyUi ? 0.85 : 1),
+            ),
             const SizedBox(width: 5),
             Text(
               label,

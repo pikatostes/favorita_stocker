@@ -16,6 +16,8 @@ import 'widgets/incidents_card.dart';
 /// - Estrecho: una columna en ese orden.
 /// - Medio y grande: noche junto a incidencias y previsión, y debajo, a todo el
 ///   ancho, planificación y consumo. En grande la noche gana anchura.
+///
+/// En modo legacy manda el consumo, con la noche en un lateral.
 class AdminHomeGrid extends StatefulWidget {
   final HomeData data;
   final bool working;
@@ -58,6 +60,7 @@ class _AdminHomeGridState extends State<AdminHomeGrid> {
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
+          if (context.legacyUi) return _legacy(width);
           if (width < AppBreakpoints.dashboardMedium) return _small();
           return _wide(large: width >= AppBreakpoints.dashboardLarge);
         },
@@ -78,7 +81,9 @@ class _AdminHomeGridState extends State<AdminHomeGrid> {
 
   Widget get _incidents => IncidentsCard(
         key: _incidentsKey,
-        margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+        margin: context.legacyUi
+            ? EdgeInsets.zero
+            : const EdgeInsets.only(bottom: AppSpacing.lg),
       );
 
   /// Las incidencias se cargan aparte: sin ellas no debe quedar un hueco.
@@ -107,6 +112,47 @@ class _AdminHomeGridState extends State<AdminHomeGrid> {
           ],
         ],
       );
+
+  /// Disposición anterior al rediseño.
+  Widget _legacy(double width) {
+    if (width >= AppBreakpoints.dashboardLarge) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 5,
+            child: _column([_consumption, _planning(horizontal: true)]),
+          ),
+          _gap,
+          Expanded(
+            flex: 3,
+            child: _column([_tonight, _forecast(6), _incidents]),
+          ),
+        ],
+      );
+    }
+    if (width >= AppBreakpoints.dashboardMedium) {
+      return _column([
+        _consumption,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _tonight),
+            _gap,
+            Expanded(child: _column([_forecast(5), _incidents])),
+          ],
+        ),
+        _planning(horizontal: true),
+      ]);
+    }
+    return _column([
+      _tonight,
+      _consumption,
+      _forecast(5),
+      _planning(),
+      _incidents,
+    ]);
+  }
 
   Widget _small() => _column([
         _tonight,

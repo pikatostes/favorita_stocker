@@ -235,9 +235,7 @@ class _CuentaScreenState extends State<CuentaScreen> {
                             Theme.of(context).colorScheme.primaryContainer,
                         foregroundColor:
                             Theme.of(context).colorScheme.onPrimaryContainer,
-                        textStyle: Theme.of(context)
-                            .textTheme
-                            .headlineMedium,
+                        textStyle: Theme.of(context).textTheme.headlineMedium,
                       ),
                       Positioned(
                         right: -4,
@@ -356,6 +354,8 @@ class _CuentaScreenState extends State<CuentaScreen> {
                       title: const Text('Estado'),
                       subtitle: Text(user.active ? 'Activo' : 'Inactivo'),
                     ),
+                    const Divider(height: 1),
+                    const LegacyModeTile(),
                     const Divider(height: 1),
                     const PaletteTile(),
                   ],

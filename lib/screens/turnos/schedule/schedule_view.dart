@@ -74,8 +74,8 @@ class ScheduleView extends StatelessWidget {
     }
     if (special != null && !special.open) {
       return CalendarDayStyle(
-        fill: cs.tertiaryContainer,
-        textColor: cs.onTertiaryContainer,
+        fill: context.closedDayColors.fill,
+        textColor: context.closedDayColors.text,
       );
     }
     if (Schedule.isOpen(day, data.special)) {
@@ -154,7 +154,7 @@ class ScheduleView extends StatelessWidget {
         ),
         item(dot(color: cs.primary), 'Publicado'),
         item(dot(border: cs.primary), 'Abre sin turnos'),
-        item(dot(color: cs.tertiaryContainer), 'Cerrado (excepción)'),
+        item(dot(color: context.closedDayColors.fill), 'Cerrado (excepción)'),
         item(
           Icon(Icons.circle, size: wideStyle ? 7 : 6, color: cs.tertiary),
           'Excepción',
@@ -310,7 +310,9 @@ class ScheduleView extends StatelessWidget {
                           'generar el horario.'
                       : 'Todavía no hay usuarios con un puesto asignado.',
                   style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
+                    color: context.legacyUi
+                        ? null
+                        : Theme.of(context).colorScheme.onErrorContainer,
                   ),
                 ),
               ),

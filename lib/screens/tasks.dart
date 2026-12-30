@@ -9,7 +9,6 @@ import '../schedule.dart';
 import '../shifts.dart';
 import '../tasks.dart';
 import '../widgets/app_ui.dart';
-import '../widgets/cartoon_border.dart';
 import '../widgets/user_avatar.dart';
 
 /// Pantalla de tareas del local.
@@ -614,20 +613,11 @@ class _TaskCard extends StatelessWidget {
     );
     final overdue = task.isOverdue(DateTime.now());
     final effective = task.statusOn(today);
+    final highlight = highlighted ? highlightedCardStyle(context) : null;
 
     return Card(
-      color: highlighted
-          ? theme.colorScheme.surfaceContainerHigh
-          : null,
-      shape: highlighted
-          ? CartoonBorder(
-              side: BorderSide(
-                color: theme.colorScheme.primary,
-                width: AppCartoon.border,
-              ),
-              radius: AppRadii.lg,
-            )
-          : null,
+      color: highlight?.color,
+      shape: highlight?.shape,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(

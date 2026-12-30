@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_design.dart';
+import 'legacy/legacy_theme.dart';
 import 'widgets/cartoon_border.dart';
 
 /// Paleta de marca de La Favorita.
@@ -57,12 +58,16 @@ class AppPalette {
   final ThemeData light;
   final ThemeData dark;
 
+  /// Pertenece al modo legacy (ver `legacy/legacy_theme.dart`).
+  final bool legacy;
+
   const AppPalette({
     required this.id,
     required this.name,
     required this.description,
     required this.light,
     required this.dark,
+    this.legacy = false,
   });
 }
 
@@ -161,8 +166,21 @@ abstract final class AppPalettes {
 
 /// Paleta seleccionada en tiempo de ejecución. La UI escucha este notificador
 /// (ver `main.dart`) para reconstruir el `MaterialApp` al cambiar de tema.
+///
+/// La app arranca siempre en modo legacy, con la interfaz antigua.
 final ValueNotifier<AppPalette> selectedPalette =
-    ValueNotifier<AppPalette>(AppPalettes.diner);
+    ValueNotifier<AppPalette>(LegacyPalettes.favorita);
+
+/// Paleta con la que se vuelve al otro modo.
+AppPalette _otherModePalette = AppPalettes.diner;
+
+/// Cambia entre la interfaz antigua y la actual. Cada modo recuerda su paleta.
+void setLegacyMode(bool legacy) {
+  final current = selectedPalette.value;
+  if (current.legacy == legacy) return;
+  selectedPalette.value = _otherModePalette;
+  _otherModePalette = current;
+}
 
 /// Solo usa los ocho colores de la guía, planos y sin tonos derivados. No parte
 /// de `fromSeed` porque rellenaría los roles restantes con colores inventados.
@@ -703,6 +721,7 @@ ThemeData _themeFrom(ColorScheme scheme, {AppSemanticColors? semantic}) {
     ),
     extensions: [
       semantic ?? (isDark ? AppSemanticColors.dark : AppSemanticColors.light),
+      const AppUiMode(legacy: false),
     ],
   );
 }

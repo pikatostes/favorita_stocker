@@ -154,8 +154,8 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     }
     if (sp != null && !sp.open) {
       return CalendarDayStyle(
-        fill: cs.tertiaryContainer,
-        textColor: cs.onTertiaryContainer,
+        fill: context.closedDayColors.fill,
+        textColor: context.closedDayColors.text,
       );
     }
     if (Schedule.isOpen(day, d.special)) {
@@ -203,7 +203,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     return Wrap(runSpacing: wideStyle ? 6 : 4, children: [
       item(dot(cs.primary), 'Con lista'),
       item(dot(null, border: cs.primary), 'Abre'),
-      item(dot(cs.tertiaryContainer), 'Cerrado (excepción)'),
+      item(dot(context.closedDayColors.fill), 'Cerrado (excepción)'),
       item(Icon(Icons.circle, size: 8, color: cs.tertiary), 'Excepción'),
     ]);
   }

@@ -29,6 +29,7 @@ class AdminPlanningCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final counts = data.shiftCounts;
     final warnings = data.planningWarnings;
+    final legacy = context.legacyUi;
 
     final stats = Row(
       children: [
@@ -47,7 +48,7 @@ class AdminPlanningCard extends StatelessWidget {
             value: '${counts.published}',
             label: 'Publicados',
             icon: Icons.publish,
-            tone: AppTone.neutral,
+            tone: legacy ? AppTone.info : AppTone.neutral,
             dense: true,
           ),
         ),
@@ -57,7 +58,7 @@ class AdminPlanningCard extends StatelessWidget {
             value: '${counts.confirmed}',
             label: 'Confirmados',
             icon: Icons.verified_outlined,
-            tone: AppTone.neutral,
+            tone: legacy ? AppTone.success : AppTone.neutral,
             dense: true,
           ),
         ),
@@ -72,21 +73,22 @@ class AdminPlanningCard extends StatelessWidget {
             dense: true,
           );
     // Solo se destaca el paso que toca: publicar si hay borradores; generar si
-    // quedan noches sin cubrir.
+    // quedan noches sin cubrir. En modo legacy se destaca siempre generar.
     final canGenerate = !working && data.hasEligibleUsers;
     const generateIcon = Icon(Icons.auto_awesome, size: 18);
     const generateLabel = Text('Generar mes');
-    final generate = counts.drafts == 0 && data.openDaysWithoutShifts > 0
-        ? FilledButton.icon(
-            onPressed: canGenerate ? onGenerate : null,
-            icon: generateIcon,
-            label: generateLabel,
-          )
-        : OutlinedButton.icon(
-            onPressed: canGenerate ? onGenerate : null,
-            icon: generateIcon,
-            label: generateLabel,
-          );
+    final generate =
+        legacy || (counts.drafts == 0 && data.openDaysWithoutShifts > 0)
+            ? FilledButton.icon(
+                onPressed: canGenerate ? onGenerate : null,
+                icon: generateIcon,
+                label: generateLabel,
+              )
+            : OutlinedButton.icon(
+                onPressed: canGenerate ? onGenerate : null,
+                icon: generateIcon,
+                label: generateLabel,
+              );
     final actions = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -94,16 +96,25 @@ class AdminPlanningCard extends StatelessWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            if (counts.drafts > 0)
-              FilledButton.icon(
-                onPressed: working ? null : onPublish,
+            if (legacy) ...[
+              generate,
+              OutlinedButton.icon(
+                onPressed: working || counts.drafts == 0 ? null : onPublish,
                 icon: const Icon(Icons.publish, size: 18),
-                label: Text('Publicar mes (${counts.drafts})'),
+                label: const Text('Publicar mes'),
               ),
-            generate,
+            ] else ...[
+              if (counts.drafts > 0)
+                FilledButton.icon(
+                  onPressed: working ? null : onPublish,
+                  icon: const Icon(Icons.publish, size: 18),
+                  label: Text('Publicar mes (${counts.drafts})'),
+                ),
+              generate,
+            ],
           ],
         ),
-        if (counts.drafts == 0) ...[
+        if (counts.drafts == 0 && !legacy) ...[
           const SizedBox(height: AppSpacing.sm),
           const MutedText('No hay borradores pendientes de publicar'),
         ],

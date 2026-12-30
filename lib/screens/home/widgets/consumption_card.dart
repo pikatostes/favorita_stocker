@@ -293,7 +293,7 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
         if (stats.nights == 0)
           _Message(
             'No hay listas guardadas en este periodo.',
-            action: widget.onOpenList == null
+            action: widget.onOpenList == null || context.legacyUi
                 ? null
                 : OutlinedButton.icon(
                     onPressed: widget.onOpenList,
@@ -321,7 +321,10 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
   ) {
     final compact = width < _gridMetricsWidth;
     final side = width >= _sideMetricsWidth;
-    final height = compact ? 200.0 : 260.0;
+    final legacy = context.legacyUi;
+    final height = legacy
+        ? (compact ? 220.0 : (side ? 380.0 : 300.0))
+        : (compact ? 200.0 : 260.0);
     final series = [
       for (final item in selected)
         ConsumptionSeries(
@@ -345,6 +348,8 @@ class _ConsumptionCardState extends State<ConsumptionCard> {
           name: item.name,
           summary: stats.summaryOf(item.id),
           stacked: !compact,
+          onRemove:
+              legacy ? () => setState(() => _slots!.remove(item.id)) : null,
         ),
     ];
     final metricsColumn = Column(
@@ -426,11 +431,15 @@ class _ProductMetrics extends StatelessWidget {
   final ConsumptionSummary summary;
   final bool stacked;
 
+  /// Botón para quitar el producto; solo en modo legacy.
+  final VoidCallback? onRemove;
+
   const _ProductMetrics({
     required this.slot,
     required this.name,
     required this.summary,
     required this.stacked,
+    this.onRemove,
   });
 
   @override
@@ -474,6 +483,12 @@ class _ProductMetrics extends StatelessWidget {
           ),
         ),
         if (!stacked) ...[const SizedBox(width: AppSpacing.sm), total],
+        if (onRemove != null)
+          IconButton(
+            tooltip: 'Quitar $name',
+            onPressed: onRemove,
+            icon: const Icon(Icons.close, size: 18),
+          ),
       ],
     );
   }

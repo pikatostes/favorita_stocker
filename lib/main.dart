@@ -5,8 +5,10 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'app_design.dart';
 import 'app_routes.dart';
 import 'auth_controller.dart';
+import 'legacy/landing/landing.dart';
 import 'screens/auth.dart';
 import 'screens/forced_password.dart';
 import 'screens/home.dart';
@@ -227,8 +229,10 @@ class _StockBarAppState extends State<StockBarApp> {
 
   Route<void> _route(String name) => MaterialPageRoute(
         settings: RouteSettings(name: name),
-        builder: (_) => switch (name) {
-          AppRoutes.home => const LandingScreen(),
+        builder: (context) => switch (name) {
+          AppRoutes.home => context.legacyUi
+              ? const LegacyLandingScreen()
+              : const LandingScreen(),
           AppRoutes.register => const AuthScreen(registering: true),
           AppRoutes.app => const _SignedInApp(),
           _ => const AuthScreen(),

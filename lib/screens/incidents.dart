@@ -8,7 +8,6 @@ import '../incidents.dart';
 import '../shifts.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/app_ui.dart';
-import '../widgets/cartoon_border.dart';
 import '../widgets/shift_ui.dart';
 
 /// Listado de incidencias del local.
@@ -604,20 +603,11 @@ class _IncidentCard extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final canDelete = isAdmin || canEdit;
+    final highlight = highlighted ? highlightedCardStyle(context) : null;
 
     return Card(
-      color: highlighted
-          ? theme.colorScheme.surfaceContainerHigh
-          : null,
-      shape: highlighted
-          ? CartoonBorder(
-              side: BorderSide(
-                color: theme.colorScheme.primary,
-                width: AppCartoon.border,
-              ),
-              radius: AppRadii.lg,
-            )
-          : null,
+      color: highlight?.color,
+      shape: highlight?.shape,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(

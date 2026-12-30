@@ -50,13 +50,16 @@ class DayStartLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final ink = theme.legacyUi ? cs.onPrimaryContainer : cs.onSurface;
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: dense ? AppSpacing.sm : AppSpacing.md,
         vertical: dense ? 5 : 7,
       ),
       decoration: BoxDecoration(
-        color: cs.surfaceContainerHigh,
+        color: theme.legacyUi
+            ? cs.primaryContainer.withValues(alpha: 0.55)
+            : cs.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(AppRadii.sm),
       ),
       child: Row(
@@ -65,7 +68,7 @@ class DayStartLine extends StatelessWidget {
           Icon(
             Icons.login,
             size: dense ? 15 : 17,
-            color: cs.onSurface,
+            color: ink,
           ),
           const SizedBox(width: 6),
           Expanded(
@@ -76,7 +79,7 @@ class DayStartLine extends StatelessWidget {
                       ? theme.textTheme.bodySmall
                       : theme.textTheme.bodyMedium)
                   ?.copyWith(
-                color: cs.onSurface,
+                color: ink,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -174,8 +177,10 @@ class FloorShiftTabs extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: AlertBanner(
-                              message: 'Falta alguien que pueda abrir '
-                                  '${floor.label}',
+                              message: context.legacyUi
+                                  ? 'Sin opener en ${floor.label}.'
+                                  : 'Falta alguien que pueda abrir '
+                                      '${floor.label}',
                               tone: AppTone.warning,
                               dense: true,
                             ),

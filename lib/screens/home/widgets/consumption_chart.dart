@@ -22,6 +22,14 @@ const _lightColors = [
   AppColors.midnightBlue,
   AppColors.peachSoda,
 ];
+// Modo legacy: validados para daltonismo en este orden; no reordenar.
+const _legacyLightColors = [
+  Color(0xFF257DE0),
+  Color(0xFFF47230),
+  Color(0xFF00B894),
+  Color(0xFFF2A600),
+  Color(0xFFEE7FAC),
+];
 const _darkColors = [
   Color(0xFF338CED),
   Color(0xFFE76624),
@@ -33,7 +41,9 @@ const _darkColors = [
 Color consumptionColor(BuildContext context, int slot) =>
     Theme.of(context).brightness == Brightness.dark
         ? _darkColors[slot]
-        : _lightColors[slot];
+        : context.legacyUi
+            ? _legacyLightColors[slot]
+            : _lightColors[slot];
 
 /// Serie de un producto. [slot] fija su color y su forma.
 class ConsumptionSeries {
@@ -65,7 +75,11 @@ class ConsumptionMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomPaint(
         size: const Size(22, 12),
-        painter: _MarkerPainter(slot, consumptionColor(context, slot)),
+        painter: _MarkerPainter(
+          slot,
+          consumptionColor(context, slot),
+          outlined: !context.legacyUi,
+        ),
       );
 }
 
@@ -73,12 +87,15 @@ class _MarkerPainter extends CustomPainter {
   final int slot;
   final Color color;
 
-  const _MarkerPainter(this.slot, this.color);
+  /// Con contorno de tinta; en modo legacy no lo lleva.
+  final bool outlined;
+
+  const _MarkerPainter(this.slot, this.color, {required this.outlined});
 
   @override
   void paint(Canvas canvas, Size size) {
     final middle = size.height / 2;
-    for (final (stroke, width) in [(_ink, 4.5), (color, 2.5)]) {
+    for (final (stroke, width) in _strokes(color, outlined: outlined)) {
       canvas.drawLine(
         Offset(0, middle),
         Offset(size.width, middle),
@@ -87,28 +104,46 @@ class _MarkerPainter extends CustomPainter {
           ..strokeWidth = width,
       );
     }
-    _drawMarker(canvas, slot, Offset(size.width / 2, middle), color);
+    _drawMarker(
+      canvas,
+      slot,
+      Offset(size.width / 2, middle),
+      color,
+      outlined: outlined,
+    );
   }
 
   @override
   bool shouldRepaint(_MarkerPainter old) =>
-      old.slot != slot || old.color != color;
+      old.slot != slot || old.color != color || old.outlined != outlined;
 }
 
 /// Tinta de los contornos de líneas y marcas.
 const _ink = AppColors.vintageBlack;
 
-void _drawMarker(Canvas canvas, int slot, Offset center, Color color) {
-  _drawShape(
-    canvas,
-    slot,
-    center,
-    Paint()
-      ..color = _ink
-      ..style = PaintingStyle.stroke
-      ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = 2.5,
-  );
+/// Trazos de una línea, de abajo arriba.
+List<(Color, double)> _strokes(Color color, {required bool outlined}) =>
+    outlined ? [(_ink, 4.5), (color, 2.5)] : [(color, 2)];
+
+void _drawMarker(
+  Canvas canvas,
+  int slot,
+  Offset center,
+  Color color, {
+  required bool outlined,
+}) {
+  if (outlined) {
+    _drawShape(
+      canvas,
+      slot,
+      center,
+      Paint()
+        ..color = _ink
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 2.5,
+    );
+  }
   _drawShape(canvas, slot, center, Paint()..color = color);
 }
 
@@ -224,8 +259,12 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
           size: Size(constraints.maxWidth, widget.height),
           count: widget.buckets.length,
           maxValue: maxValue,
-          axisMax:
-              consumptionAxisMax(widget.series.map((series) => series.values)),
+          // En modo legacy el eje abarca siempre el máximo real.
+          axisMax: theme.legacyUi
+              ? maxValue
+              : consumptionAxisMax(
+                  widget.series.map((series) => series.values),
+                ),
           labelScale: textScaler.scale(11) / 11,
         );
         final active = _active;
@@ -257,6 +296,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
                             for (final series in widget.series)
                               consumptionColor(context, series.slot),
                           ],
+                          outlined: !theme.legacyUi,
                           active: active,
                           grid: scheme.outlineVariant,
                           crosshair: scheme.outline,
@@ -430,6 +470,7 @@ class _ChartPainter extends CustomPainter {
   final ConsumptionBucket bucket;
   final List<ConsumptionSeries> series;
   final List<Color> colors;
+  final bool outlined;
   final int? active;
   final Color grid;
   final Color crosshair;
@@ -442,6 +483,7 @@ class _ChartPainter extends CustomPainter {
     required this.bucket,
     required this.series,
     required this.colors,
+    required this.outlined,
     required this.active,
     required this.grid,
     required this.crosshair,
@@ -495,7 +537,7 @@ class _ChartPainter extends CustomPainter {
       ];
       if (points.isEmpty) continue;
       final line = Path()..addPolygon(points, false);
-      for (final (stroke, width) in [(_ink, 4.5), (colors[s], 2.5)]) {
+      for (final (stroke, width) in _strokes(colors[s], outlined: outlined)) {
         canvas.drawPath(
           line,
           Paint()
@@ -507,7 +549,13 @@ class _ChartPainter extends CustomPainter {
       }
       for (var i = 0; i < points.length; i++) {
         if (roomy || i == active || i == points.length - 1) {
-          _drawMarker(canvas, series[s].slot, points[i], colors[s]);
+          _drawMarker(
+            canvas,
+            series[s].slot,
+            points[i],
+            colors[s],
+            outlined: outlined,
+          );
         }
       }
     }
