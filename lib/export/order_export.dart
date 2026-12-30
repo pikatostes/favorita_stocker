@@ -21,14 +21,16 @@ enum OrderExportFormat {
   final String mimeType;
 }
 
-/// Genera el documento de [order] listo para enviar al proveedor.
+/// Genera el documento de [order] listo para enviar al proveedor, encabezado
+/// con el nombre del [establishment] que lo pide.
 Future<Uint8List> buildOrderFile(
   PurchaseOrder order,
-  OrderExportFormat format,
-) =>
+  OrderExportFormat format, {
+  required String establishment,
+}) =>
     switch (format) {
-      OrderExportFormat.pdf => _buildPdf(order),
-      OrderExportFormat.png => _buildPng(order),
+      OrderExportFormat.pdf => _buildPdf(order, establishment),
+      OrderExportFormat.png => _buildPng(order, establishment),
     };
 
 /// «pedido-12.pdf», o con la fecha si todavía no se ha guardado.
@@ -70,7 +72,7 @@ String pdfSafeText(String text) {
   return buffer.toString();
 }
 
-Future<Uint8List> _buildPdf(PurchaseOrder order) {
+Future<Uint8List> _buildPdf(PurchaseOrder order, String establishment) {
   final document = pw.Document(title: pdfSafeText(order.title));
   final notes = order.notes.trim();
   document.addPage(
@@ -86,7 +88,7 @@ Future<Uint8List> _buildPdf(PurchaseOrder order) {
       ),
       build: (_) => [
         pw.Text(
-          'La Favorita',
+          pdfSafeText(establishment),
           style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
         ),
         pw.Text(
@@ -135,7 +137,7 @@ Future<Uint8List> _buildPdf(PurchaseOrder order) {
 }
 
 /// Dibuja el pedido en una única imagen, tan alta como haga falta.
-Future<Uint8List> _buildPng(PurchaseOrder order) async {
+Future<Uint8List> _buildPng(PurchaseOrder order, String establishment) async {
   const width = 800.0;
   const margin = 40.0;
   const cellPadding = 10.0;
@@ -177,7 +179,7 @@ Future<Uint8List> _buildPng(PurchaseOrder order) async {
       cells.map((cell) => cell.height).reduce(math.max) + cellPadding * 2;
 
   final header = [
-    text('La Favorita', color: muted),
+    text(establishment, color: muted),
     text(order.title, size: 32, bold: true),
     text('Proveedor: ${order.supplierLabel}'),
     text('Para: ${order.floorLabel}'),

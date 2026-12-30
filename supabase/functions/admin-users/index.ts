@@ -2,7 +2,8 @@
 //
 // Crear, editar y desactivar cuentas exige la clave secreta de Supabase, que
 // nunca puede viajar al cliente. Esta función comprueba que quien llama es un
-// administrador activo y solo entonces usa el cliente privilegiado.
+// administrador del establecimiento que tiene activo y solo entonces usa el
+// cliente privilegiado, limitado siempre a las personas de ese equipo.
 //
 // Acciones:
 //   create     { email, name, surname, password?, role?, floor?, job_position?,
@@ -55,11 +56,18 @@ function secretKey(): string {
   return legacy;
 }
 
-function profileValues(payload: Payload): Record<string, unknown> {
-  const values: Record<string, unknown> = {};
+/** Datos de la persona: los mismos en todos sus establecimientos. */
+function profileValues(payload: Payload): Record<string, string> {
+  const values: Record<string, string> = {};
   if (payload.name !== undefined) values.name = payload.name.trim();
   if (payload.surname !== undefined) values.surname = payload.surname.trim();
   if (payload.email !== undefined) values.email = payload.email.trim().toLowerCase();
+  return values;
+}
+
+/** Datos de su puesto en un establecimiento (`establishment_member`). */
+function memberValues(payload: Payload): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
   if (payload.role !== undefined) values.role = payload.role;
   if (payload.floor !== undefined) values.floor = payload.floor;
   if (payload.job_position !== undefined) values.job_position = payload.job_position;
@@ -74,7 +82,10 @@ function profileValues(payload: Payload): Record<string, unknown> {
 async function requireAdmin(
   req: Request,
   url: string,
-): Promise<{ admin: SupabaseClient; userId: string } | Response> {
+): Promise<
+  | { admin: SupabaseClient; profileId: number; establishmentId: number }
+  | Response
+> {
   const authHeader = req.headers.get('Authorization');
   if (!authHeader) return json({ error: 'No autorizado.' }, 401);
 
@@ -97,20 +108,74 @@ async function requireAdmin(
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: profile, error: profileError } = await admin
-    .from('profiles')
-    .select('role, active')
-    .eq('auth_id', authData.user.id)
-    .maybeSingle();
-
-  if (profileError) {
-    return json({ error: profileError.message }, 500);
-  }
-  if (!profile || !profile.active || profile.role !== 'admin') {
+  // Se resuelve con la sesión de quien llama: las mismas funciones que usa la
+  // RLS deciden cuál es su local activo y si lo administra.
+  const [establishment, isAdmin, profile] = await Promise.all([
+    userClient.rpc('current_establishment_id'),
+    userClient.rpc('is_admin'),
+    userClient.rpc('current_profile_id'),
+  ]);
+  const rpcError = establishment.error ?? isAdmin.error ?? profile.error;
+  if (rpcError) return json({ error: rpcError.message }, 500);
+  if (!establishment.data || !profile.data || isAdmin.data !== true) {
     return json({ error: 'Solo un administrador puede gestionar usuarios.' }, 403);
   }
 
-  return { admin, userId: authData.user.id };
+  return {
+    admin,
+    profileId: profile.data as number,
+    establishmentId: establishment.data as number,
+  };
+}
+
+/** Persona del equipo de ese establecimiento, o `null` si no pertenece a él. */
+async function findMember(
+  admin: SupabaseClient,
+  establishmentId: number,
+  userId: number,
+): Promise<Record<string, string> | null> {
+  const { data: member, error: memberError } = await admin
+    .from('establishment_member')
+    .select('user_id')
+    .eq('establishment_id', establishmentId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (memberError) throw new Error(memberError.message);
+  if (!member) return null;
+
+  const { data: profile, error: profileError } = await admin
+    .from('profiles')
+    .select('auth_id, name, surname, email')
+    .eq('id', userId)
+    .maybeSingle();
+  if (profileError) throw new Error(profileError.message);
+  return profile;
+}
+
+/**
+ * Si un administrador puede cambiar el email, el nombre o la contraseña de esa
+ * cuenta. No puede cuando la persona también está en otro establecimiento o es
+ * la dueña de este: tomaría el control de datos que no administra.
+ */
+async function canEditAccount(
+  admin: SupabaseClient,
+  establishmentId: number,
+  userId: number,
+): Promise<boolean> {
+  const [others, owned] = await Promise.all([
+    admin
+      .from('establishment_member')
+      .select('user_id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .neq('establishment_id', establishmentId),
+    admin
+      .from('establishment')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_id', userId),
+  ]);
+  const error = others.error ?? owned.error;
+  if (error) throw new Error(error.message);
+  return others.count === 0 && owned.count === 0;
 }
 
 Deno.serve(async (req) => {
@@ -126,7 +191,7 @@ Deno.serve(async (req) => {
 
   const auth = await requireAdmin(req, url);
   if (auth instanceof Response) return auth;
-  const { admin } = auth;
+  const { admin, profileId, establishmentId } = auth;
 
   let payload: Payload;
   try {
@@ -164,69 +229,98 @@ Deno.serve(async (req) => {
           });
 
         if (createError || !created.user) {
-          return json(
-            { error: createError?.message ?? 'No se pudo crear la cuenta.' },
-            400,
-          );
+          // No se añade sola: unirse a un equipo lo decide cada persona.
+          const message = createError?.code === 'email_exists'
+            ? 'Ya existe una cuenta con ese email. Pídele que se una con el ' +
+              'código de invitación del establecimiento.'
+            : createError?.message ?? 'No se pudo crear la cuenta.';
+          return json({ error: message }, 400);
         }
 
-        const { error: updateError } = await admin
+        // El perfil lo ha creado el trigger `handle_new_user`.
+        const { data: profile, error: profileError } = await admin
           .from('profiles')
           .update({
-            ...profileValues(payload),
             name: payload.name.trim(),
             surname: payload.surname?.trim() ?? '',
             email,
-            role: payload.role ?? 'employee',
-            active: payload.active ?? true,
             must_change_password: true,
+            active_establishment_id: establishmentId,
           })
-          .eq('auth_id', created.user.id);
+          .eq('auth_id', created.user.id)
+          .select('id')
+          .single();
 
-        if (updateError) {
+        const { error: memberError } = profileError
+          ? { error: profileError }
+          : await admin.from('establishment_member').insert({
+            ...memberValues(payload),
+            establishment_id: establishmentId,
+            user_id: profile.id,
+          });
+
+        if (memberError) {
           await admin.auth.admin.deleteUser(created.user.id);
-          return json({ error: updateError.message }, 400);
+          return json({ error: memberError.message }, 400);
         }
 
-        const { data: profile } = await admin
-          .from('profiles')
-          .select('id')
-          .eq('auth_id', created.user.id)
-          .maybeSingle();
-
-        return json({ id: profile?.id ?? null });
+        return json({ id: profile!.id });
       }
 
       case 'update': {
         if (!payload.id) return json({ error: 'Falta el id.' }, 400);
 
-        const { data: current, error: findError } = await admin
-          .from('profiles')
-          .select('auth_id')
-          .eq('id', payload.id)
-          .maybeSingle();
-
-        if (findError) return json({ error: findError.message }, 400);
+        const current = await findMember(admin, establishmentId, payload.id);
         if (!current) return json({ error: 'Usuario no encontrado.' }, 404);
 
+        // La app envía siempre la ficha entera: solo cuenta lo que cambia.
+        const changes = Object.fromEntries(
+          Object.entries(profileValues(payload))
+            .filter(([key, value]) => value !== current[key]),
+        );
+        if (
+          (Object.keys(changes).length > 0 || payload.password) &&
+          payload.id !== profileId &&
+          !(await canEditAccount(admin, establishmentId, payload.id))
+        ) {
+          return json(
+            {
+              error: 'Solo esa persona puede cambiar su nombre, email o ' +
+                'contraseña: es dueña de un establecimiento o trabaja en ' +
+                'varios.',
+            },
+            403,
+          );
+        }
+        if (payload.password && payload.password.length < 6) {
+          return json(
+            { error: 'La contraseña debe tener al menos 6 caracteres.' },
+            400,
+          );
+        }
+
+        // Primero el puesto: si la base de datos lo rechaza, la cuenta no se
+        // ha tocado todavía.
+        const member = memberValues(payload);
+        if (Object.keys(member).length > 0) {
+          const { error: memberError } = await admin
+            .from('establishment_member')
+            .update(member)
+            .eq('establishment_id', establishmentId)
+            .eq('user_id', payload.id);
+          if (memberError) return json({ error: memberError.message }, 400);
+        }
+
         const authChanges: Record<string, unknown> = {};
-        if (payload.email !== undefined) {
-          authChanges.email = payload.email.trim().toLowerCase();
+        if (changes.email !== undefined) {
+          authChanges.email = changes.email;
           authChanges.email_confirm = true;
         }
-        if (payload.password) {
-          if (payload.password.length < 6) {
-            return json(
-              { error: 'La contraseña debe tener al menos 6 caracteres.' },
-              400,
-            );
-          }
-          authChanges.password = payload.password;
-        }
-        if (payload.name !== undefined || payload.surname !== undefined) {
+        if (payload.password) authChanges.password = payload.password;
+        if (changes.name !== undefined || changes.surname !== undefined) {
           authChanges.user_metadata = {
-            name: payload.name?.trim() ?? '',
-            surname: payload.surname?.trim() ?? '',
+            name: changes.name ?? current.name,
+            surname: changes.surname ?? current.surname,
           };
         }
 
@@ -241,11 +335,10 @@ Deno.serve(async (req) => {
           if (authError) return json({ error: authError.message }, 400);
         }
 
-        const values = profileValues(payload);
-        if (Object.keys(values).length > 0) {
+        if (Object.keys(changes).length > 0) {
           const { error: updateError } = await admin
             .from('profiles')
-            .update(values)
+            .update(changes)
             .eq('id', payload.id);
           if (updateError) return json({ error: updateError.message }, 400);
         }
@@ -258,27 +351,25 @@ Deno.serve(async (req) => {
           return json({ error: 'Faltan id o active.' }, 400);
         }
 
-        const { data: current, error: findError } = await admin
-          .from('profiles')
-          .select('auth_id')
-          .eq('id', payload.id)
-          .maybeSingle();
-
-        if (findError) return json({ error: findError.message }, 400);
+        const current = await findMember(admin, establishmentId, payload.id);
         if (!current) return json({ error: 'Usuario no encontrado.' }, 404);
 
+        // La baja es solo en este establecimiento: la persona puede seguir
+        // trabajando en otros, así que la cuenta de Auth no se bloquea.
         const { error: updateError } = await admin
-          .from('profiles')
+          .from('establishment_member')
           .update({ active: payload.active })
-          .eq('id', payload.id);
+          .eq('establishment_id', establishmentId)
+          .eq('user_id', payload.id);
 
         if (updateError) return json({ error: updateError.message }, 400);
 
-        // Al desactivar, se bloquea también la cuenta de Auth para que no
-        // pueda seguir refrescando la sesión.
-        await admin.auth.admin.updateUserById(current.auth_id, {
-          ban_duration: payload.active ? 'none' : '876000h',
-        });
+        // Las bajas anteriores a los establecimientos sí bloqueaban la cuenta.
+        if (payload.active) {
+          await admin.auth.admin.updateUserById(current.auth_id, {
+            ban_duration: 'none',
+          });
+        }
 
         return json({ id: payload.id });
       }

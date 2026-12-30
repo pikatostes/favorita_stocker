@@ -36,6 +36,7 @@ type WebhookBody = {
 type StoredNotice = {
   id: number;
   user_id: number;
+  establishment_id: number;
   title: string;
   body: string;
   tag: string;
@@ -303,8 +304,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const target = noticeUrl(notice);
+  const place = await placeLabel(admin, notice);
   const payload = JSON.stringify({
-    title: notice.title,
+    title: place ? `${place} · ${notice.title}` : notice.title,
     body: notice.body,
     tag: `notice-${notice.id}`,
     // El service worker resuelve esta URL relativa contra la raíz de la app.
@@ -359,4 +361,22 @@ async function markPushed(
     .from('notification')
     .update({ pushed_at: new Date().toISOString() })
     .eq('id', notificationId);
+}
+
+/** Nombre del local del aviso, solo si la persona trabaja en más de uno. */
+async function placeLabel(
+  admin: SupabaseClient,
+  notice: StoredNotice,
+): Promise<string | null> {
+  const { data } = await admin
+    .from('establishment_member')
+    .select('establishment_id, establishment(name)')
+    .eq('user_id', notice.user_id)
+    .eq('active', true)
+    .returns<
+      { establishment_id: number; establishment: { name: string } | null }[]
+    >();
+  if (!data || data.length < 2) return null;
+  return data.find((row) => row.establishment_id === notice.establishment_id)
+    ?.establishment?.name ?? null;
 }

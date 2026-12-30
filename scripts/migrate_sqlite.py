@@ -370,7 +370,44 @@ def list_auth_users(base: str, key: str) -> list[dict]:
     return users
 
 
-def push(json_path: Path, password: str) -> None:
+def prepare_catalog(base: str, key: str, establishment: int) -> None:
+    """Deja sitio a los ids originales, que se insertan tal cual.
+
+    Con datos de otro local los ids chocarían y sobrescribirían sus filas, así
+    que en ese caso no se importa nada. El catálogo básico con el que nace un
+    establecimiento se quita si todavía no tiene productos.
+    """
+
+    def has_rows(table: str, condition: str) -> bool:
+        status, body, _ = request(
+            f"{base}/rest/v1/{table}?select=establishment_id&limit=1"
+            f"&establishment_id={condition}.{establishment}",
+            "GET",
+            key,
+        )
+        if status >= 300:
+            raise SystemExit(f"Error leyendo {table} ({status}): {body}")
+        return bool(json.loads(body))
+
+    for table in ("category", "box_type", "night", "shift"):
+        if has_rows(table, "neq"):
+            raise SystemExit(
+                "Hay otros establecimientos con datos: la importación solo es "
+                "segura en un proyecto con un único establecimiento."
+            )
+    if has_rows("product", "eq"):
+        return
+    for table in ("category", "box_type"):
+        status, body, _ = request(
+            f"{base}/rest/v1/{table}?establishment_id=eq.{establishment}",
+            "DELETE",
+            key,
+        )
+        if status >= 300:
+            raise SystemExit(f"Error vaciando {table} ({status}): {body}")
+
+
+def push(json_path: Path, password: str, establishment: int) -> None:
     if not json_path.exists():
         raise SystemExit(f"No existe el export: {json_path}")
 
@@ -409,7 +446,7 @@ def push(json_path: Path, password: str) -> None:
         old_to_auth[user["old_id"]] = auth_user["id"]
 
     print("2) Leyendo perfiles creados por el trigger…")
-    status, profiles = request(
+    status, profiles, _ = request(
         f"{base}/rest/v1/profiles?select=id,auth_id,email", "GET", key
     )
     if status >= 300:
@@ -417,7 +454,20 @@ def push(json_path: Path, password: str) -> None:
     profile_rows = json.loads(profiles) if profiles else []
     auth_to_profile = {p["auth_id"]: p for p in profile_rows}
 
+    status, owners, _ = request(
+        f"{base}/rest/v1/establishment?select=owner_id&id=eq.{establishment}",
+        "GET",
+        key,
+    )
+    if status >= 300 or not json.loads(owners or "[]"):
+        raise SystemExit(
+            f"No existe el establecimiento {establishment}: créalo antes en la app"
+        )
+    owner_id = json.loads(owners)[0]["owner_id"]
+    prepare_catalog(base, key, establishment)
+
     old_to_profile: dict[int, int] = {}
+    members: list[dict] = []
     profile_payload: list[dict] = []
     for user in data["users"]:
         auth_id = old_to_auth[user["old_id"]]
@@ -434,20 +484,31 @@ def push(json_path: Path, password: str) -> None:
                 "name": user["name"],
                 "surname": user["surname"],
                 "email": user["email"],
-                "role": user["role"],
-                "floor": user["floor"],
-                "job_position": user["job_position"],
-                "active": user["active"],
-                "opener": user["opener"],
-                "working_days": user["working_days"],
                 "must_change_password": True,
+                "active_establishment_id": establishment,
                 "created_at": user["created_at"],
                 "updated_at": user["updated_at"],
             }
         )
+        # El dueño es siempre administrador activo de su local.
+        is_owner = profile["id"] == owner_id
+        members.append(
+            {
+                "establishment_id": establishment,
+                "user_id": profile["id"],
+                "role": "admin" if is_owner else user["role"],
+                "floor": user["floor"],
+                "job_position": user["job_position"],
+                "active": is_owner or user["active"],
+                "opener": user["opener"],
+                "working_days": user["working_days"],
+            }
+        )
 
-    # Los perfiles ya existen: se actualizan por auth_id, no se insertan.
+    # Primero el equipo: los turnos solo admiten personas del establecimiento.
     print("3) Actualizando perfiles…")
+    rest_upsert(base, key, "establishment_member", members)
+    # Los perfiles ya existen: se actualizan por auth_id, no se insertan.
     for profile in profile_payload:
         status, body, _ = request(
             f"{base}/rest/v1/profiles?auth_id=eq.{profile['auth_id']}",
@@ -463,7 +524,13 @@ def push(json_path: Path, password: str) -> None:
     for table in TABLES:
         if table in ("profiles", "shift"):
             continue
-        rest_upsert(base, key, table, data.get(table, []))
+        rows_in = data.get(table, [])
+        rest_upsert(
+            base,
+            key,
+            table,
+            [{**row, "establishment_id": establishment} for row in rows_in],
+        )
 
     shifts = []
     for shift in data.get("shift", []):
@@ -475,6 +542,7 @@ def push(json_path: Path, password: str) -> None:
             )
         payload = {k: v for k, v in shift.items() if k != "old_user_id"}
         payload["user_id"] = profile_id
+        payload["establishment_id"] = establishment
         shifts.append(payload)
 
     rest_upsert(base, key, "shift", shifts)
@@ -523,12 +591,19 @@ def main() -> None:
         default="favorita",
         help="Contraseña temporal de las cuentas nuevas (por defecto: favorita)",
     )
+    parser.add_argument(
+        "--establishment",
+        type=int,
+        help="Id del establecimiento que recibe los datos (obligatorio en push)",
+    )
     args = parser.parse_args()
 
     if args.action == "export":
         export(args.db, args.json)
     elif args.action == "push":
-        push(args.json, args.password)
+        if args.establishment is None:
+            parser.error("push necesita --establishment <id>")
+        push(args.json, args.password, args.establishment)
     elif args.action == "verify":
         verify()
 

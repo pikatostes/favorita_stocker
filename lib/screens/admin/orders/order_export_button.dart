@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app_design.dart';
 import '../../../db.dart';
 import '../../../export/file_export.dart';
+import '../../../auth_controller.dart';
 import '../../../export/order_export.dart';
 import '../../../orders.dart';
 import '../../../widgets/app_ui.dart';
@@ -23,7 +24,11 @@ Future<void> exportOrder(
   final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
   try {
     await exportFile(
-      await buildOrderFile(order, format),
+      await buildOrderFile(
+        order,
+        format,
+        establishment: AuthController.i.user?.establishmentName ?? '',
+      ),
       name: orderFileName(order, format),
       mimeType: format.mimeType,
       origin: origin,

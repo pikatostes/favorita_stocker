@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth.dart';
 import 'data/night_list.dart';
 import 'data/read_cache.dart';
+import 'establishments.dart';
 import 'incidents.dart';
 import 'models.dart';
 import 'notifications.dart';
@@ -64,7 +65,12 @@ class Db {
   };
 
   /// Tablas que alimentan las fichas de usuario.
-  static const Set<String> userTables = {'profiles', 'floor', 'job_position'};
+  static const Set<String> userTables = {
+    'profiles',
+    'establishment_member',
+    'floor',
+    'job_position',
+  };
 
   /// Tablas del histórico de consumo.
   static const Set<String> nightTables = {'night', 'consumption'};
@@ -128,6 +134,7 @@ class Db {
     'floor',
     'job_position',
     'profiles',
+    'establishment_member',
     'shift',
     'incident',
     'tasks',
@@ -1244,25 +1251,14 @@ class Db {
         },
       );
 
+  /// Cuenta de la sesión con su puesto en el establecimiento activo, si tiene.
   Future<AppUser?> _profileByAuthId(String authId) async {
     final row = await _client
-        .from('user_view')
+        .from('own_profile_view')
         .select()
         .eq('auth_id', authId)
         .maybeSingle();
     return row == null ? null : AppUser.fromRow(Map<String, Object?>.from(row));
-  }
-
-  Future<bool> emailExists(String email, {int? exceptId}) async {
-    var query = _client
-        .from('profiles')
-        .select('id')
-        .eq('email', _normalizeEmail(email));
-    if (exceptId != null) {
-      query = query.neq('id', exceptId);
-    }
-    final rows = await query;
-    return rows.isNotEmpty;
   }
 
   /// Crea una cuenta. La contraseña real la gestiona Supabase Auth; la Edge
@@ -1271,9 +1267,6 @@ class Db {
   Future<int> addUser(AppUser user, {required String password}) async {
     _validateUser(user);
     _validatePassword(password);
-    if (await emailExists(user.email)) {
-      throw StateError('Ya existe una cuenta con ese email.');
-    }
     final data = await _invokeAdmin({
       'action': 'create',
       'email': _normalizeEmail(user.email),
@@ -1301,9 +1294,6 @@ class Db {
     final id = user.id;
     if (id == null) throw ArgumentError('El usuario debe tener un id.');
     _validateUser(user);
-    if (await emailExists(user.email, exceptId: id)) {
-      throw StateError('Ya existe una cuenta con ese email.');
-    }
     await _invokeAdmin({
       'action': 'update',
       'id': id,
@@ -1321,14 +1311,64 @@ class Db {
     _changed(userTables);
   }
 
-  /// Baja lógica: conserva los turnos históricos.
+  /// Baja en el establecimiento activo: conserva los turnos históricos.
   Future<void> setUserActive(int id, bool active) async {
     await _invokeAdmin({
       'action': 'setActive',
       'id': id,
       'active': active,
     });
-    _changed(const {'profiles'});
+    _changed(const {'establishment_member'});
+  }
+
+  // ---------------------------------------------------------------------------
+  // Establecimientos
+  // ---------------------------------------------------------------------------
+
+  /// Establecimientos a los que tiene acceso la cuenta. No se guarda en caché:
+  /// depende de la persona, no del establecimiento activo.
+  Future<List<Establishment>> establishments() async {
+    try {
+      final rows = await _client.rpc('my_establishments') as List;
+      return [
+        for (final row in rows)
+          Establishment.fromRow(Map<String, Object?>.from(row as Map)),
+      ];
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+  }
+
+  /// Crea un establecimiento, con esta cuenta como dueña, y lo deja activo.
+  Future<void> createEstablishment(String name) =>
+      _establishmentRpc('create_establishment', {'p_name': name.trim()});
+
+  /// Entra en el equipo del código de invitación y lo deja activo.
+  Future<void> joinEstablishment(String code) =>
+      _establishmentRpc('join_establishment', {'p_code': code.trim()});
+
+  Future<void> setActiveEstablishment(int id) =>
+      _establishmentRpc('set_active_establishment', {'p_id': id});
+
+  Future<void> renameEstablishment(String name) =>
+      _establishmentRpc('rename_establishment', {'p_name': name.trim()});
+
+  /// Cambia el código de invitación; el anterior deja de servir.
+  Future<void> regenerateJoinCode() =>
+      _establishmentRpc('regenerate_join_code', const {});
+
+  Future<void> _establishmentRpc(
+    String name,
+    Map<String, Object?> params,
+  ) async {
+    try {
+      await _client.rpc(name, params: params);
+    } catch (error) {
+      throw StateError(_friendly(error));
+    }
+    // El servidor filtra por el establecimiento activo: nada de lo leído antes
+    // sirve después de cambiarlo.
+    clearCache();
   }
 
   // ---------------------------------------------------------------------------

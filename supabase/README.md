@@ -69,6 +69,39 @@ Después, en el mismo orden por nombre de archivo:
   (`purchase_order.floor`). También antes de desplegar: cambia la firma de
   `save_purchase_order`.
 
+- `20261230000100_establishments.sql` — varios establecimientos: tablas
+  `establishment` y `establishment_member`, y `establishment_id` en todas las
+  tablas de datos. Lo existente pasa a «La Favorita». Ver el apartado siguiente.
+
+### Pasar una instalación existente a varios establecimientos
+
+1. Haz una copia de seguridad: la migración mueve rol, puesto y planta de
+   `profiles` a `establishment_member` y borra las columnas antiguas.
+2. Ejecuta `20261230000100_establishments.sql` **entera**. Va en una
+   transacción: si algo falla, no cambia nada.
+3. Vuelve a desplegar `admin-users` y `send-push`. Hasta entonces no se pueden
+   gestionar usuarios.
+4. Publica la app. La versión anterior sigue funcionando con la base nueva para
+   quien ya tenía cuenta; la nueva **no** funciona con la base antigua.
+
+El dueño de «La Favorita» será el administrador activo más antiguo. Para
+cambiarlo por otra persona del equipo:
+
+```sql
+begin;
+update public.establishment_member m set role = 'admin', active = true
+  from public.profiles p
+ where p.id = m.user_id and m.establishment_id = 1
+   and lower(p.email) = lower('nuevo@email.com');
+update public.establishment
+   set owner_id = (select id from public.profiles
+                    where lower(email) = lower('nuevo@email.com'))
+ where id = 1;
+commit;
+```
+
+### Qué hace cada migración
+
 La cuarta crea la columna `profiles.avatar_path`, la actualiza en `user_view`,
 el bucket público `avatars` (2 MB; JPEG/PNG/WebP), sus políticas de Storage y la
 RPC `set_own_avatar`. La quinta añade `night.floor`, cambia la unicidad a
@@ -127,7 +160,8 @@ Deben aparecer `category`, `box_type`, `product_group`, `subcategory`,
 `product`, `night`, `consumption`, `special_day`, `floor`, `job_position`,
 `profiles`, `shift`, `tasks`, `task_assignment`, `incident`,
 `notification_kind`, `notification`, `push_subscription`, `supplier`,
-`measure_unit`, `purchase_order` y `purchase_order_line` (además de las vistas
+`measure_unit`, `purchase_order`, `purchase_order_line`, `establishment` y
+`establishment_member` (además de las vistas
 `*_view`).
 
 ### Catálogo inicial (opcional)
@@ -135,7 +169,8 @@ Deben aparecer `category`, `box_type`, `product_group`, `subcategory`,
 Si **no** vas a importar la base antigua, puedes cargar el catálogo de ejemplo
 con stock:
 
-`supabase/seed_catalog.sql` (SQL Editor → pegar → ejecutar).
+`supabase/seed_catalog.sql` (SQL Editor → pegar → ejecutar). Necesita un
+establecimiento ya creado (paso 4) y se carga en el más antiguo.
 
 Crea 6 tipos de caja, 2 categorías, 14 grupos de variantes, 35 variantes y 41
 productos con stock de ejemplo. Es idempotente: se puede repetir sin duplicar y
@@ -163,23 +198,16 @@ La función usa `SUPABASE_URL`, `SUPABASE_ANON_KEY`/`SUPABASE_PUBLISHABLE_KEY` y
 `SUPABASE_SERVICE_ROLE_KEY`/`SUPABASE_SECRET_KEYS`, que Supabase inyecta sola.
 **No** hay que configurar secretos a mano.
 
-## 4. Crear el primer administrador
+## 4. Crear el primer establecimiento
 
-El trigger `handle_new_user` crea el perfil, pero entra como `employee`.
+Abre la app, pulsa **Registrarme** y después **Crear establecimiento**: quien lo
+crea es su dueño y administrador. No hace falta tocar la base de datos.
 
-**Opción A (recomendada):** abre la app, pulsa **Registrarme** y crea tu cuenta.
-Después, en el SQL Editor:
+El resto del equipo entra de dos formas:
 
-```sql
-update public.profiles
-   set role = 'admin', must_change_password = false
- where lower(email) = lower('tu@email.com');
-```
-
-**Opción B:** Dashboard → **Authentication** → **Users** → **Add user** (marca
-“Auto Confirm User”), y luego el mismo `update`.
-
-Cierra y vuelve a abrir sesión en la app para que el rol se refresque.
+- El administrador crea la cuenta en **Turnos → Usuarios** (contraseña temporal).
+- La persona se registra y usa **Unirme con un código**. El código está en
+  **Cuenta** y se puede cambiar si se filtra. Se entra siempre como empleado.
 
 ## 5. Arrancar la app
 
@@ -397,11 +425,14 @@ python scripts/migrate_sqlite.py export --db privado/stock_bar.db
 
 $env:SUPABASE_URL = "https://<ref>.supabase.co"
 $env:SUPABASE_SECRET_KEY = "sb_secret_..."   # solo en esta terminal
-python scripts/migrate_sqlite.py push
+python scripts/migrate_sqlite.py push --establishment 1
 
 Remove-Item Env:\SUPABASE_SECRET_KEY
 python scripts/migrate_sqlite.py verify
 ```
+
+Solo en un proyecto con un único establecimiento, creado antes desde la app: los
+ids se conservan y chocarían con los de otro local.
 
 `push` crea las cuentas de Auth con contraseña temporal **`favorita`**, marca
 `must_change_password` y conserva ids, catálogo, consumo y turnos. Al entrar por

@@ -112,6 +112,11 @@ class AppUser {
   /// para generar el horario automático.
   final Set<int> workingDays;
 
+  /// Establecimiento al que corresponden el rol, el puesto y la planta. `null`
+  /// si la cuenta todavía no pertenece a ninguno o ha perdido el acceso.
+  final int? establishmentId;
+  final String? establishmentName;
+
   const AppUser({
     this.id,
     required this.name,
@@ -125,6 +130,8 @@ class AppUser {
     this.opener = false,
     this.mustChangePassword = false,
     this.workingDays = const {},
+    this.establishmentId,
+    this.establishmentName,
   });
 
   factory AppUser.fromRow(Map<String, Object?> m) {
@@ -143,6 +150,8 @@ class AppUser {
       role: UserRole.fromDb(m['role'] as String?),
       floor: Floor.fromDb(m['floor'] as String?),
       jobPosition: JobPosition.fromDb(m['job_position'] as String?),
+      establishmentId: m['establishment_id'] as int?,
+      establishmentName: m['establishment_name'] as String?,
     );
   }
 

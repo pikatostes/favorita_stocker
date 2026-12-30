@@ -10,6 +10,7 @@ import 'app_routes.dart';
 import 'auth_controller.dart';
 import 'legacy/landing/landing.dart';
 import 'screens/auth.dart';
+import 'screens/establishment.dart';
 import 'screens/forced_password.dart';
 import 'screens/home.dart';
 import 'screens/landing/landing.dart';
@@ -266,7 +267,8 @@ class _StockBarAppState extends State<StockBarApp> {
       );
 }
 
-/// Contenido de `/app`: la app o el cambio de contraseña obligatorio.
+/// Contenido de `/app`: el cambio de contraseña obligatorio, la elección de
+/// establecimiento o la app.
 class _SignedInApp extends StatelessWidget {
   const _SignedInApp();
 
@@ -277,9 +279,10 @@ class _SignedInApp extends StatelessWidget {
           final auth = AuthController.i;
           // Solo se ve durante la transición al cerrar sesión.
           if (!auth.isSignedIn) return const Scaffold();
-          return auth.mustChangePassword
-              ? const ForcedPasswordScreen()
-              : const HomeScreen();
+          if (auth.mustChangePassword) return const ForcedPasswordScreen();
+          if (auth.needsEstablishment) return const EstablishmentGateScreen();
+          // Al cambiar de establecimiento, todas las pantallas empiezan de cero.
+          return HomeScreen(key: ValueKey(auth.user!.establishmentId));
         },
       );
 }

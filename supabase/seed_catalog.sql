@@ -7,23 +7,40 @@
 --
 -- Es idempotente: se puede ejecutar varias veces en el SQL Editor sin crear
 -- duplicados y sin pisar el stock de productos que ya existan.
+--
+-- Se carga en un solo establecimiento. Por defecto, el más antiguo; para otro,
+-- cambia la consulta de `seed_target` (los ids están en `establishment`).
 -- ============================================================================
 
 begin;
+
+create temp table seed_target on commit drop as
+select id from public.establishment order by id limit 1;
+
+do $$
+begin
+  if not exists (select 1 from seed_target) then
+    raise exception 'Crea antes un establecimiento desde la app';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- Tipos de caja (compartidos por varios productos)
 -- ---------------------------------------------------------------------------
 insert into public.box_type
-  (type, units_per_box, size, height, width, format, trip_capacity)
-values
+  (establishment_id, type, units_per_box, size, height, width, format,
+   trip_capacity)
+select t.id, v.*
+from seed_target t
+cross join (values
   ('Cerveza', 24, 1, 1, 1, 2, 5),
   ('Cerveza grande', 24, 2, 1, 1, 2, 5),
   ('Cola', 24, 1, 0.5, 1, 1, 6),
   ('Nestea', 24, 1, 1, 1, 1, 5),
   ('Agua', 20, 2, 1, 1, 3, 5),
   ('Energética', 24, 2, 1, 1, 4, 5)
-on conflict (type) do nothing;
+) v
+on conflict (establishment_id, type) do nothing;
 
 -- ---------------------------------------------------------------------------
 -- Datos de trabajo
@@ -89,25 +106,29 @@ values
 -- ---------------------------------------------------------------------------
 -- Categorías y grupos de variantes
 -- ---------------------------------------------------------------------------
-insert into public.category (name)
-select distinct category from seed_catalog
-on conflict (name) do nothing;
+insert into public.category (establishment_id, name)
+select distinct t.id, s.category from seed_catalog s cross join seed_target t
+on conflict (establishment_id, name) do nothing;
 
-insert into public.product_group (category_id, name, image)
-select c.id, s.grp, max(s.group_image)
+insert into public.product_group (establishment_id, category_id, name, image)
+select c.establishment_id, c.id, s.grp, max(s.group_image)
 from seed_catalog s
-join public.category c on c.name = s.category
-group by c.id, s.grp
+join public.category c
+  on c.name = s.category
+ and c.establishment_id = (select id from seed_target)
+group by c.establishment_id, c.id, s.grp
 on conflict (category_id, name) do nothing;
 
-insert into public.subcategory (group_id, name)
-select g.id, s.subcategory
+insert into public.subcategory (establishment_id, group_id, name)
+select g.establishment_id, g.id, s.subcategory
 from (
   select distinct category, grp, subcategory
   from seed_catalog
   where subcategory is not null
 ) s
-join public.category c on c.name = s.category
+join public.category c
+  on c.name = s.category
+ and c.establishment_id = (select id from seed_target)
 join public.product_group g on g.category_id = c.id and g.name = s.grp
 on conflict (group_id, name) do nothing;
 
@@ -115,11 +136,16 @@ on conflict (group_id, name) do nothing;
 -- Productos con su stock inicial
 -- ---------------------------------------------------------------------------
 insert into public.product
-  (name, box_id, group_id, subcategory_id, image, unit_in_stock)
-select s.name, b.id, g.id, sc.id, s.image, s.units
+  (establishment_id, name, box_id, group_id, subcategory_id, image,
+   unit_in_stock)
+select c.establishment_id, s.name, b.id, g.id, sc.id, s.image, s.units
 from seed_catalog s
-join public.box_type b on b.type = s.box
-join public.category c on c.name = s.category
+join public.box_type b
+  on b.type = s.box
+ and b.establishment_id = (select id from seed_target)
+join public.category c
+  on c.name = s.category
+ and c.establishment_id = (select id from seed_target)
 join public.product_group g on g.category_id = c.id and g.name = s.grp
 left join public.subcategory sc
   on sc.group_id = g.id and sc.name = s.subcategory
@@ -136,12 +162,13 @@ drop table if exists seed_catalog;
 commit;
 
 -- Resumen de lo que ha quedado en el catálogo.
-select c.name as categoria,
+select c.establishment_id as establecimiento,
+       c.name as categoria,
        count(*) as productos,
        sum(p.unit_in_stock) as unidades
 from public.product p
 join public.product_group g on g.id = p.group_id
 join public.category c on c.id = g.category_id
 where p.deleted_at is null
-group by c.name
-order by c.name;
+group by c.establishment_id, c.name
+order by c.establishment_id, c.name;

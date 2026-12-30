@@ -145,6 +145,7 @@ void main() {
     final bytes = await buildOrderFile(
       _order(lines: 120, notes: 'Entregar por la mañana 🍹\nPuerta trasera'),
       OrderExportFormat.pdf,
+      establishment: 'Bar Peña',
     );
     expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
     final pages =
@@ -157,6 +158,7 @@ void main() {
       final bytes = await buildOrderFile(
         _order(lines: 300, notes: 'Nota'),
         OrderExportFormat.png,
+        establishment: 'Bar Peña',
       );
       expect(bytes.sublist(1, 4), ascii.encode('PNG'));
     });

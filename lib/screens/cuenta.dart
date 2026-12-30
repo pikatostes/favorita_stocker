@@ -12,6 +12,7 @@ import '../widgets/app_logo.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/palette_picker.dart';
 import '../widgets/user_avatar.dart';
+import 'establishment.dart';
 
 /// Datos del usuario conectado y acciones de cuenta.
 class CuentaScreen extends StatefulWidget {
@@ -334,6 +335,8 @@ class _CuentaScreenState extends State<CuentaScreen> {
           final settings = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const EstablishmentCard(),
+              const SizedBox(height: AppSpacing.lg),
               Card(
                 child: Column(
                   children: [
