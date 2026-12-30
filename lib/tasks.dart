@@ -154,8 +154,9 @@ class BarTask {
     return sorted.map(weekdayShort).join(', ');
   }
 
+  /// Fecha límite para usar dentro de una frase: «jue 10 dic».
   String? get dueDateLabel =>
-      dueDate == null ? null : formatShortDateIso(dueDate!);
+      dueDate == null ? null : formatShortDateIso(dueDate!).toLowerCase();
 
   /// La rutina está programada para el día indicado (1 = lunes … 7 = domingo).
   bool isRoutineOn(DateTime day) =>

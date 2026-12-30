@@ -878,6 +878,7 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `order_screens_test.dart` | Widget: editor, recepción con faltantes, acciones por estado y equivalencias. |
 | `incidents_test.dart` | Lectura de incidencias, categorías, estados, autoría y validación. |
 | `tasks_test.dart` | Días de rutina, `BarTask.fromRow`, roles nuevos, programación por día, validación y vencimiento. |
+| `tasks_screen_test.dart` | Widget: chips de estado con contador, filtro por rol, prioridad atenuada y menú de acciones. |
 | `maintainer_tasks_card_test.dart` | Widget: tareas rutinarias y con fecha de hoy en Inicio, y acceso a Tareas. |
 | `confirmar_lista_test.dart` | Widget: resumen del pedido y resultado de confirmar/volver. |
 | `home_cards_test.dart` | Tarjetas de Inicio, `QuantityStepper` (áreas táctiles y bloqueo del incremento sin stock). |

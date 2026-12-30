@@ -89,7 +89,7 @@ void main() {
     expect(task.assignedUserIds, [5]);
     expect(task.isAssignedTo(5), isTrue);
     expect(task.isAssignedTo(9), isFalse);
-    expect(task.dueDateLabel, 'Jue 10 dic');
+    expect(task.dueDateLabel, 'jue 10 dic');
     expect(task.routineDaysLabel, 'Lun, Vie');
   });
 

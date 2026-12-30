@@ -539,11 +539,8 @@ class AppPageHeader extends StatelessWidget {
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1.1,
                           )
-                        : theme.textTheme.labelLarge?.copyWith(
+                        : theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
-                            fontFamily: AppFonts.script,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4,
                           ),
                   ),
                 ),

@@ -9,6 +9,7 @@ import '../schedule.dart';
 import '../shifts.dart';
 import '../tasks.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/cartoon_border.dart';
 import '../widgets/user_avatar.dart';
 
 /// Pantalla de tareas del local.
@@ -20,18 +21,22 @@ class TasksScreen extends StatefulWidget {
   /// Aviso de tarea que debe resaltar y mostrar su tarjeta al entrar.
   final NoticeTarget? notice;
 
-  const TasksScreen({super.key, this.notice});
+  /// Carga y cuenta alternativas para las pruebas.
+  final Future<TasksData> Function()? load;
+  final AppUser? user;
+
+  const TasksScreen({super.key, this.notice, this.load, this.user});
 
   @override
   State<TasksScreen> createState() => _TasksScreenState();
 }
 
-typedef _TasksData = ({List<BarTask> tasks, List<AppUser> users});
+typedef TasksData = ({List<BarTask> tasks, List<AppUser> users});
 
 class _TasksScreenState extends State<TasksScreen> {
   TaskStatus? _status;
   JobPosition? _role;
-  late Future<_TasksData> _future = _load();
+  late Future<TasksData> _future = _load();
   late final VoidCallback _stopWatching;
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _taskKeys = {};
@@ -39,11 +44,13 @@ class _TasksScreenState extends State<TasksScreen> {
   int _lastNoticeSeq = 0;
   int _scrolledSeq = 0;
 
-  AppUser? get _currentUser => AuthController.i.user;
+  AppUser? get _currentUser => widget.user ?? AuthController.i.user;
   bool get _canManage => _currentUser?.canManageTasks == true;
   DateTime get _today => DateUtils.dateOnly(DateTime.now());
 
-  Future<_TasksData> _load() async {
+  Future<TasksData> _load() async {
+    final load = widget.load;
+    if (load != null) return load();
     final tasksFuture = Db.i.tasks();
     final usersFuture = Db.i.users();
     final tasks = await tasksFuture;
@@ -132,7 +139,7 @@ class _TasksScreenState extends State<TasksScreen> {
     super.dispose();
   }
 
-  List<BarTask> _visibleTasks(List<BarTask> tasks) {
+  List<BarTask> _visibleTasks(List<BarTask> tasks, {bool anyStatus = false}) {
     var visible = tasks;
     if (!_canManage) {
       final current = _currentUser;
@@ -141,7 +148,7 @@ class _TasksScreenState extends State<TasksScreen> {
           if (task.isAssignedTo(current?.id)) task,
       ];
     }
-    if (_status != null) {
+    if (_status != null && !anyStatus) {
       visible = [
         for (final task in visible)
           if (task.statusOn(_today) == _status) task,
@@ -209,142 +216,120 @@ class _TasksScreenState extends State<TasksScreen> {
     }
   }
 
-  Widget _filterField<T>({
-    required String label,
-    required T? value,
-    required List<DropdownMenuItem<T?>> items,
-    required ValueChanged<T?> onChanged,
-    required double width,
-  }) =>
-      SizedBox(
-        width: width,
-        child: DropdownButtonFormField<T?>(
-          initialValue: value,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: label),
-          items: items,
-          onChanged: (selected) => setState(() => onChanged(selected)),
-        ),
-      );
+  /// Filtros rápidos por estado, con su contador, y por rol.
+  ///
+  /// Los contadores respetan el rol elegido pero no el estado: así se ve
+  /// cuántas hay en los demás antes de cambiar. En la barra lateral los chips
+  /// ocupan varias líneas; en móvil van en un carril horizontal.
+  Widget _filters(List<BarTask> tasks, {bool sidebar = false}) {
+    final inRole = _visibleTasks(tasks, anyStatus: true);
+    final scheme = Theme.of(context).colorScheme;
 
-  Widget _filters({bool sidebar = false}) {
-    final fields = <Widget>[
-      _filterField<TaskStatus>(
-        label: 'Estado',
-        value: _status,
-        width: sidebar ? double.infinity : 190,
-        items: [
-          const DropdownMenuItem<TaskStatus?>(
-            value: null,
-            child: Text('Todos los estados'),
-          ),
-          for (final status in TaskStatus.values)
-            DropdownMenuItem<TaskStatus?>(
-              value: status,
-              child: Text(status.label),
-            ),
-        ],
-        onChanged: (value) => _status = value,
-      ),
-      _filterField<JobPosition>(
-        label: 'Rol destinatario',
-        value: _role,
-        width: sidebar ? double.infinity : 220,
-        items: [
-          const DropdownMenuItem<JobPosition?>(
-            value: null,
-            child: Text('Todos los roles'),
-          ),
-          for (final role in JobPosition.values)
-            DropdownMenuItem<JobPosition?>(
-              value: role,
-              child: Text(role.label),
-            ),
-        ],
-        onChanged: (value) => _role = value,
-      ),
-    ];
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: sidebar
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < fields.length; i++) ...[
-                    if (i > 0) const SizedBox(height: AppSpacing.md),
-                    fields[i],
-                  ],
-                ],
-              )
-            : Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.md,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: fields,
+    Widget statusChip(TaskStatus? status, String label) {
+      final selected = _status == status;
+      final count = status == null
+          ? inRole.length
+          : inRole.where((task) => task.statusOn(_today) == status).length;
+      return ChoiceChip(
+        key: ValueKey('task-status-${status?.db ?? 'todas'}'),
+        showCheckmark: false,
+        avatar: status == null
+            ? null
+            : Icon(
+                _TaskCard._statusIcon(status),
+                size: 16,
+                color: selected
+                    ? scheme.onSecondaryContainer
+                    : scheme.onSurfaceVariant,
               ),
-      ),
-    );
-  }
+        label: Text('$label $count'),
+        selected: selected,
+        side: BorderSide(
+          color: selected ? scheme.primary : scheme.outlineVariant,
+        ),
+        // Tocar el estado elegido quita el filtro.
+        onSelected: (_) => setState(() => _status = selected ? null : status),
+      );
+    }
 
-  Widget _summaryCard(List<BarTask> tasks) => Card(
+    final statuses = [
+      statusChip(null, 'Todas'),
+      statusChip(TaskStatus.pending, 'Pendientes'),
+      statusChip(TaskStatus.inProgress, 'En proceso'),
+      statusChip(TaskStatus.done, 'Completadas'),
+    ];
+    final role = _roleFilter(scheme);
+
+    if (sidebar) {
+      return Card(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Resumen',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: statuses,
               ),
               const SizedBox(height: AppSpacing.sm),
-              _summary(tasks),
+              role,
             ],
           ),
         ),
       );
-
-  Widget _summary(List<BarTask> tasks) {
-    final today = _today;
-    final pending =
-        tasks.where((t) => t.statusOn(today) == TaskStatus.pending).length;
-    final inProgress =
-        tasks.where((t) => t.statusOn(today) == TaskStatus.inProgress).length;
-    final done =
-        tasks.where((t) => t.statusOn(today) == TaskStatus.done).length;
-    if (tasks.isEmpty) return const SizedBox.shrink();
-    return Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: AppSpacing.xs,
-      children: [
-        StatusPill(
-          label: '$pending pendiente${pending == 1 ? '' : 's'}',
-          icon: Icons.schedule_outlined,
-          tone: AppTone.warning,
-          dense: true,
-        ),
-        StatusPill(
-          label: '$inProgress en proceso',
-          icon: Icons.build_outlined,
-          tone: AppTone.info,
-          dense: true,
-        ),
-        StatusPill(
-          label: '$done completada${done == 1 ? '' : 's'}',
-          icon: Icons.check_circle_outline,
-          tone: AppTone.success,
-          dense: true,
-        ),
-      ],
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        children: [
+          role,
+          for (final chip in statuses) ...[
+            const SizedBox(width: AppSpacing.sm),
+            chip,
+          ],
+        ],
+      ),
     );
   }
+
+  Widget _roleFilter(ColorScheme scheme) => MenuAnchor(
+        menuChildren: [
+          for (final role in [null, ...JobPosition.values])
+            MenuItemButton(
+              leadingIcon: Icon(
+                Icons.check,
+                size: 18,
+                color: role == _role ? null : Colors.transparent,
+              ),
+              onPressed: () => setState(() => _role = role),
+              child: Text(role?.label ?? 'Todos los roles'),
+            ),
+        ],
+        builder: (_, menu, __) => ChoiceChip(
+          key: const ValueKey('task-role'),
+          showCheckmark: false,
+          tooltip: 'Filtrar por rol destinatario',
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_role?.label ?? 'Rol'),
+              const Icon(Icons.arrow_drop_down, size: 18),
+            ],
+          ),
+          selected: _role != null,
+          side: BorderSide(
+            color: _role != null ? scheme.primary : scheme.outlineVariant,
+          ),
+          onSelected: (_) => menu.isOpen ? menu.close() : menu.open(),
+        ),
+      );
 
   Widget _pageHeader(List<AppUser> users) => AppPageHeader(
         eyebrow: 'Operación',
         title: 'Tareas',
+        inlineActions: true,
         subtitle: _canManage
             ? 'Organiza las tareas del bar y asígnalas al equipo.'
             : 'Tus tareas asignadas y su estado.',
@@ -414,7 +399,7 @@ class _TasksScreenState extends State<TasksScreen> {
     );
   }
 
-  Widget _content(_TasksData data) {
+  Widget _content(TasksData data) {
     final visible = _visibleTasks(data.tasks);
     _scheduleScrollToHighlight();
     if (!context.isWideLayout) return _narrowContent(data, visible);
@@ -448,11 +433,7 @@ class _TasksScreenState extends State<TasksScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _filters(sidebar: true),
-                              if (visible.isNotEmpty) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                _summaryCard(visible),
-                              ],
+                              _filters(data.tasks, sidebar: true),
                             ],
                           ),
                         ),
@@ -501,7 +482,7 @@ class _TasksScreenState extends State<TasksScreen> {
     );
   }
 
-  Widget _narrowContent(_TasksData data, List<BarTask> visible) {
+  Widget _narrowContent(TasksData data, List<BarTask> visible) {
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -509,7 +490,7 @@ class _TasksScreenState extends State<TasksScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.lg,
-          AppSpacing.md,
+          AppSpacing.sm,
           AppSpacing.lg,
           AppSpacing.xxxl,
         ),
@@ -519,13 +500,9 @@ class _TasksScreenState extends State<TasksScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _pageHeader(data.users),
-                const SizedBox(height: AppSpacing.lg),
-                _filters(),
-                const SizedBox(height: AppSpacing.md),
-                if (visible.isNotEmpty) ...[
-                  _summary(visible),
-                  const SizedBox(height: AppSpacing.md),
-                ],
+                const SizedBox(height: AppSpacing.sm),
+                _filters(data.tasks),
+                const SizedBox(height: AppSpacing.sm),
                 if (visible.isEmpty)
                   _emptyTasks()
                 else
@@ -542,7 +519,7 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<_TasksData>(
+  Widget build(BuildContext context) => FutureBuilder<TasksData>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -605,6 +582,28 @@ class _TaskCard extends StatelessWidget {
         TaskStatus.done => AppTone.success,
       };
 
+  static PopupMenuItem<VoidCallback> _option(
+    IconData icon,
+    String label,
+    VoidCallback action, {
+    Color? color,
+  }) =>
+      PopupMenuItem(
+        value: action,
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(width: AppSpacing.md),
+            Flexible(
+              child: Text(
+                label,
+                style: color == null ? null : TextStyle(color: color),
+              ),
+            ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -617,7 +616,19 @@ class _TaskCard extends StatelessWidget {
 
     return Card(
       color: highlight?.color,
-      shape: highlight?.shape,
+      // Contorno y sombra finos: en una lista larga, los de `Card` pesan mucho
+      // y parecen un corte al desplazarse.
+      shape: highlight?.shape ??
+          (theme.legacyUi
+              ? null
+              : CartoonBorder(
+                  side: BorderSide(
+                    color: theme.colorScheme.outlineVariant,
+                    width: AppCartoon.borderThin,
+                  ),
+                  radius: AppRadii.lg,
+                  shadow: AppCartoon.shadowThin,
+                )),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
@@ -703,7 +714,10 @@ class _TaskCard extends StatelessWidget {
                 StatusPill(
                   label: task.priority.label,
                   icon: _priorityIcon(task.priority),
-                  tone: _priorityTone(task.priority),
+                  // Ya completada, la prioridad es solo un dato.
+                  tone: effective.isDone
+                      ? AppTone.neutral
+                      : _priorityTone(task.priority),
                   dense: true,
                 ),
                 if (task.isRoutine)
@@ -736,41 +750,36 @@ class _TaskCard extends StatelessWidget {
                     style: muted,
                   ),
                 ),
-                if (canChangeStatus)
-                  PopupMenuButton<TaskStatus>(
-                    tooltip: 'Cambiar estado',
-                    onSelected: onStatus,
+                if (canChangeStatus || canManage)
+                  PopupMenuButton<VoidCallback>(
+                    tooltip: 'Opciones de la tarea',
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (action) => action(),
                     itemBuilder: (_) => [
-                      for (final status in TaskStatus.values)
-                        PopupMenuItem(
-                          value: status,
-                          child: Row(
-                            children: [
-                              Icon(
-                                _statusIcon(status),
-                                size: 18,
-                                color: status == effective
-                                    ? theme.colorScheme.primary
-                                    : null,
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Text(status.label),
-                            ],
-                          ),
+                      if (canChangeStatus)
+                        for (final status in TaskStatus.values)
+                          if (status != effective)
+                            _option(
+                              _statusIcon(status),
+                              switch (status) {
+                                TaskStatus.pending => 'Marcar como pendiente',
+                                TaskStatus.inProgress => 'Marcar en proceso',
+                                TaskStatus.done => 'Marcar como completada',
+                              },
+                              () => onStatus(status),
+                            ),
+                      if (canManage) ...[
+                        if (canChangeStatus) const PopupMenuDivider(),
+                        _option(Icons.edit_outlined, 'Editar tarea', onEdit),
+                        const PopupMenuDivider(),
+                        _option(
+                          Icons.delete_outline,
+                          'Borrar tarea',
+                          onDelete,
+                          color: theme.colorScheme.error,
                         ),
+                      ],
                     ],
-                  ),
-                if (canManage)
-                  IconButton(
-                    tooltip: 'Editar tarea',
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: onEdit,
-                  ),
-                if (canManage)
-                  IconButton(
-                    tooltip: 'Borrar tarea',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: onDelete,
                   ),
               ],
             ),
