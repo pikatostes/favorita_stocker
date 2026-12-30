@@ -12,12 +12,13 @@ import '../../widgets/app_ui.dart';
 import '../../widgets/month_calendar.dart';
 import '../plan.dart';
 
-class _CalData {
+/// Datos del calendario de administración.
+class CalendarData {
   /// fecha -> planta -> (producto -> botellines)
   final Map<String, Map<Floor, Map<int, int>>> nights;
   final Map<String, SpecialDay> special;
   final Map<int, Product> products;
-  _CalData(this.nights, this.special, this.products);
+  CalendarData(this.nights, this.special, this.products);
 }
 
 /// Calendario mensual: días trabajados (con lista guardada) resaltados.
@@ -30,7 +31,15 @@ class CalendarioScreen extends StatefulWidget {
   /// Día que se muestra al abrir; por defecto, hoy.
   final DateTime? initialDay;
 
-  const CalendarioScreen({super.key, this.embedded = false, this.initialDay});
+  /// Carga alternativa para las pruebas.
+  final Future<CalendarData> Function()? load;
+
+  const CalendarioScreen({
+    super.key,
+    this.embedded = false,
+    this.initialDay,
+    this.load,
+  });
 
   @override
   State<CalendarioScreen> createState() => _CalendarioScreenState();
@@ -40,16 +49,18 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   late DateTime _selected = Schedule.day(widget.initialDay ?? DateTime.now());
   late DateTime _month = DateTime(_selected.year, _selected.month);
   Floor _floor = Floor.main;
-  late Future<_CalData> _future = _load();
+  late Future<CalendarData> _future = _load();
   late final VoidCallback _stopWatching;
 
-  Future<_CalData> _load() async {
+  Future<CalendarData> _load() async {
+    final load = widget.load;
+    if (load != null) return load();
     // Las tres consultas son independientes: se lanzan a la vez.
     final nightsF = Db.i.nightsByFloor();
     final specialF = Db.i.specialDays();
     // Incluye los productos borrados para poder mostrar su histórico.
     final productsF = Db.i.products(includeDeleted: true);
-    return _CalData(
+    return CalendarData(
       await nightsF,
       await specialF,
       {for (final p in await productsF) p.id!: p},
@@ -132,6 +143,14 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   }
 
   Future<void> _deleteSpecial(String date) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Quitar excepción',
+      message: 'El ${formatLongDateIso(date).toLowerCase()} volverá al horario '
+          'habitual del local. Las listas y los turnos no se borran.',
+      confirmLabel: 'Quitar',
+    );
+    if (!ok || !mounted) return;
     try {
       await Db.i.deleteSpecialDay(date);
     } catch (error) {
@@ -145,7 +164,13 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
 
   // ---------- Cuadrícula del mes ----------
 
-  CalendarDayStyle _dayStyle(_CalData d, DateTime day) {
+  /// Aro de los días que se abre. No usa el color de «Con lista» para que, de
+  /// un vistazo, destaquen las noches trabajadas.
+  Color get _openRing => context.legacyUi
+      ? Theme.of(context).colorScheme.primary
+      : Theme.of(context).colorScheme.secondary;
+
+  CalendarDayStyle _dayStyle(CalendarData d, DateTime day) {
     final cs = Theme.of(context).colorScheme;
     final key = Schedule.fmt(day);
     final sp = d.special[key];
@@ -160,70 +185,88 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     }
     if (Schedule.isOpen(day, d.special)) {
       return CalendarDayStyle(
-        border: Border.all(color: cs.primary, width: 1.5),
+        border: Border.all(color: _openRing, width: 2),
       );
     }
     return const CalendarDayStyle();
   }
 
-  Widget? _dayFooter(_CalData d, DateTime day) {
-    if (!d.special.containsKey(Schedule.fmt(day))) return null;
-    return Icon(
-      Icons.circle,
-      size: context.isWideLayout ? 7 : 6,
-      color: Theme.of(context).colorScheme.tertiary,
+  Widget _exceptionDot({double size = 10}) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: cs.tertiary,
+        // Separa el punto del círculo del día.
+        border: Border.all(color: cs.surface, width: 1.5),
+      ),
     );
   }
 
-  Widget _legend() {
-    final cs = Theme.of(context).colorScheme;
+  Widget? _dayBadge(CalendarData d, DateTime day) =>
+      d.special.containsKey(Schedule.fmt(day)) ? _exceptionDot() : null;
+
+  /// Solo explica las marcas de excepción si el mes tiene alguna.
+  Widget _legend(CalendarData d) {
     final theme = Theme.of(context);
-    final wideStyle = context.isWideLayout;
-    Widget item(Widget mark, String text) => Padding(
-          padding: EdgeInsets.only(right: wideStyle ? 16 : 12),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
+    final cs = theme.colorScheme;
+    final month = Schedule.fmt(_month).substring(0, 7);
+    final exceptions = [
+      for (final day in d.special.values)
+        if (day.date.startsWith(month)) day,
+    ];
+    Widget item(Widget mark, String text) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             mark,
-            const SizedBox(width: 4),
-            Text(
-              text,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: wideStyle ? FontWeight.w500 : null,
-              ),
-            ),
-          ]),
+            const SizedBox(width: 5),
+            Text(text, style: theme.textTheme.bodySmall),
+          ],
         );
     Widget dot(Color? fill, {Color? border}) => Container(
-        width: 14,
-        height: 14,
-        decoration: BoxDecoration(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: fill,
-            border:
-                border == null ? null : Border.all(color: border, width: 1.5)));
-    return Wrap(runSpacing: wideStyle ? 6 : 4, children: [
-      item(dot(cs.primary), 'Con lista'),
-      item(dot(null, border: cs.primary), 'Abre'),
-      item(dot(context.closedDayColors.fill), 'Cerrado (excepción)'),
-      item(Icon(Icons.circle, size: 8, color: cs.tertiary), 'Excepción'),
-    ]);
+            border: border == null ? null : Border.all(color: border, width: 2),
+          ),
+        );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.xs,
+      children: [
+        item(dot(cs.primary), 'Con lista'),
+        item(dot(null, border: _openRing), 'Abre'),
+        if (exceptions.isNotEmpty) item(_exceptionDot(size: 12), 'Excepción'),
+        if (exceptions.any((day) => !day.open))
+          item(dot(context.closedDayColors.fill), 'Cierre extra'),
+      ],
+    );
   }
 
   // ---------- Detalle del día ----------
 
   /// Selector para consultar la lista de cada planta en el día elegido.
   Widget _floorSelector(Iterable<Floor> withLists) => SizedBox(
-        width: 200,
+        width: 240,
         child: DropdownButtonFormField<Floor>(
           initialValue: _floor,
           isDense: true,
+          isExpanded: true,
           decoration: const InputDecoration(
             labelText: 'Planta de la lista',
             isDense: true,
-            border: OutlineInputBorder(),
           ),
           items: [
             for (final floor in Floor.including([_floor, ...withLists]))
-              DropdownMenuItem(value: floor, child: Text(floor.label)),
+              DropdownMenuItem(
+                value: floor,
+                child: Text(floor.label, overflow: TextOverflow.ellipsis),
+              ),
           ],
           onChanged: (value) {
             if (value != null) setState(() => _floor = value);
@@ -231,7 +274,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
         ),
       );
 
-  Widget _details(_CalData d) {
+  Widget _details(CalendarData d) {
     final theme = Theme.of(context);
     final wideStyle = context.isWideLayout;
     final key = Schedule.fmt(_selected);
@@ -260,7 +303,8 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     }
 
     return Card(
-      margin: const EdgeInsets.only(top: 8),
+      margin: const EdgeInsets.only(top: AppSpacing.md),
+      shape: softCardShape(context),
       child: Padding(
         padding: EdgeInsets.all(wideStyle ? 20 : 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -270,90 +314,80 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
               style: wideStyle
                   ? theme.textTheme.titleLarge
                   : theme.textTheme.titleMedium),
-          SizedBox(height: wideStyle ? 12 : 8),
+          const SizedBox(height: AppSpacing.sm),
+          StatusPill(
+            label: hasAnyList
+                ? 'Noche trabajada'
+                : (open ? 'Día de apertura' : 'Cerrado'),
+            icon: hasAnyList
+                ? Icons.check_circle_outline
+                : (open ? Icons.lock_open : Icons.lock_outline),
+            tone: hasAnyList
+                ? AppTone.success
+                : (open ? AppTone.info : AppTone.neutral),
+          ),
+          const SizedBox(height: AppSpacing.lg),
           _floorSelector(byFloor?.keys ?? const []),
-          SizedBox(height: wideStyle ? 12 : 8),
-          Wrap(spacing: 8, children: [
-            Chip(
-                avatar: Icon(
-                    hasAnyList
-                        ? Icons.check_circle
-                        : (open ? Icons.lock_open : Icons.lock_outline),
-                    size: 18),
-                label: Text(hasAnyList
-                    ? 'Noche trabajada'
-                    : (open ? 'Abre' : 'Cerrado'))),
-            if (sp != null)
-              Chip(
-                  label: Text(sp.note.isEmpty
-                      ? (sp.open ? 'Apertura extra' : 'Cierre extra')
-                      : sp.note)),
-          ]),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.md),
           if (!hasAnyList)
             Text(
                 open
                     ? 'Sin lista guardada para este día.'
-                    : 'El bar no abre este día.',
+                    : 'El local no abre este día.',
                 style: theme.textTheme.bodyMedium)
           else if (qty == null)
-            Text('Sin lista guardada para ${_floor.label.toLowerCase()}.',
+            Text('Sin lista guardada para ${_floor.label}.',
                 style: theme.textTheme.bodyMedium)
           else if (byCat.isEmpty)
             const Text('Noche trabajada sin consumo registrado.')
           else ...[
-            if (wideStyle)
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                ),
-                child: Row(children: [
-                  Icon(
-                    Icons.local_bar_outlined,
-                    size: 20,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      '$total botellines gastados',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text('$total', style: theme.textTheme.headlineMedium),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    total == 1 ? 'botellín gastado' : 'botellines gastados',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                ]),
-              )
-            else
-              Text('$total botellines gastados',
-                  style: theme.textTheme.titleSmall),
+                ),
+              ],
+            ),
             for (final e in byCat.entries) ...[
               Padding(
-                padding: EdgeInsets.only(
-                  top: wideStyle ? 16 : 12,
-                  bottom: wideStyle ? 6 : 4,
+                padding: const EdgeInsets.only(
+                  top: AppSpacing.md,
+                  bottom: AppSpacing.xs,
                 ),
-                child: Text(e.key,
-                    style: theme.textTheme.labelLarge
-                        ?.copyWith(color: theme.colorScheme.primary)),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(e.key, style: theme.textTheme.titleSmall),
+                  ),
+                  // Con una sola categoría repetiría el total.
+                  if (byCat.length > 1)
+                    Text(
+                      '${e.value.fold<int>(0, (sum, it) => sum + it.value)}',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                ]),
               ),
               for (final it in e.value)
                 Padding(
                   padding: EdgeInsets.symmetric(vertical: wideStyle ? 4 : 2),
                   child: Row(children: [
                     Expanded(child: Text(it.key.name)),
-                    Text('${it.value}',
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text('${it.value}'),
                   ]),
                 ),
             ],
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.md),
             OutlinedButton.icon(
-              icon: const Icon(Icons.inventory_2_outlined),
+              style: softButtonStyle(context),
+              icon: const Icon(Icons.inventory_2_outlined, size: 18),
               label: const Text('Ver montaje de cajas'),
               onPressed: () => Navigator.push(
                   context,
@@ -366,25 +400,65 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
             ),
           ],
           Divider(height: wideStyle ? 32 : 24),
-          Wrap(spacing: 8, children: [
-            OutlinedButton.icon(
-              icon: const Icon(Icons.edit_calendar),
-              label: Text(sp == null ? 'Marcar excepción' : 'Editar excepción'),
-              onPressed: () => _editSpecial(_selected, sp),
-            ),
-            if (sp != null)
-              TextButton(
-                  onPressed: () => _deleteSpecial(key),
-                  child: const Text('Quitar excepción')),
-          ]),
+          _exceptionRow(key, sp),
         ]),
       ),
     );
   }
 
+  /// Excepción del calendario ese día, con sus acciones en un menú para que
+  /// quitarla no quede junto a editarla.
+  Widget _exceptionRow(String key, SpecialDay? special) {
+    if (special == null) {
+      return TextButton.icon(
+        icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+        label: const Text('Marcar excepción'),
+        onPressed: () => _editSpecial(_selected, null),
+      );
+    }
+    final theme = Theme.of(context);
+    final note = special.note.trim();
+    final error = theme.colorScheme.error;
+    return Row(
+      children: [
+        _exceptionDot(size: 14),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                special.open ? 'Apertura excepcional' : 'Cierre excepcional',
+                style: theme.textTheme.titleSmall,
+              ),
+              if (note.isNotEmpty)
+                Text(capitalize(note), style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+        PopupMenuButton<VoidCallback>(
+          tooltip: 'Opciones de la excepción',
+          icon: const Icon(Icons.more_vert),
+          onSelected: (action) => action(),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: () => _editSpecial(_selected, special),
+              child: const Text('Editar excepción'),
+            ),
+            const PopupMenuDivider(),
+            PopupMenuItem(
+              value: () => _deleteSpecial(key),
+              child: Text('Quitar excepción', style: TextStyle(color: error)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   /// La previsión solo aporta valor en días abiertos que aún no tienen lista
   /// guardada y que no han pasado: en un día pasado ya manda el consumo real.
-  bool _showForecast(_CalData d) {
+  bool _showForecast(CalendarData d) {
     final key = Schedule.fmt(_selected);
     final today = Schedule.day(DateTime.now());
     return (d.nights[key]?[_floor] == null) &&
@@ -392,7 +466,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
         Schedule.isOpen(_selected, d.special);
   }
 
-  Widget _body(BuildContext context) => FutureBuilder<_CalData>(
+  Widget _body(BuildContext context) => FutureBuilder<CalendarData>(
         future: _future,
         builder: (_, s) {
           if (s.hasError) {
@@ -415,19 +489,18 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                 onSelect: (day) => setState(() => _selected = day),
                 onMonthChanged: (month) => setState(() => _month = month),
                 styleFor: (day) => _dayStyle(d, day),
-                footerFor: (day) => _dayFooter(d, day),
+                badgeFor: (day) => _dayBadge(d, day),
                 cellHeight: context.isWideLayout ? 62 : 44,
                 dayDiameter: context.isWideLayout ? 42 : 38,
                 headerTrailing: widget.embedded
-                    ? IconButton(
-                        tooltip: 'Hoy',
-                        icon: const Icon(Icons.today),
+                    ? TextButton(
                         onPressed: _goToday,
+                        child: const Text('Hoy'),
                       )
                     : null,
               ),
               const SizedBox(height: AppSpacing.sm),
-              _legend(),
+              _legend(d),
             ],
           );
           final details = Column(
@@ -569,7 +642,8 @@ class _ForecastCardState extends State<_ForecastCard> {
     final theme = Theme.of(context);
     final wideStyle = context.isWideLayout;
     return Card(
-      margin: const EdgeInsets.only(top: 8),
+      margin: const EdgeInsets.only(top: AppSpacing.md),
+      shape: softCardShape(context),
       child: Padding(
         padding: EdgeInsets.all(wideStyle ? 20 : 16),
         child: Column(
@@ -688,7 +762,8 @@ class _ForecastCardState extends State<_ForecastCard> {
                     const SizedBox(height: 8),
                     Builder(builder: (_) {
                       final button = OutlinedButton.icon(
-                        icon: const Icon(Icons.inventory_2_outlined),
+                        style: softButtonStyle(context),
+                        icon: const Icon(Icons.inventory_2_outlined, size: 18),
                         label: const Text('Montar cajas según previsión'),
                         onPressed: () => Navigator.push(
                           context,

@@ -69,8 +69,7 @@ class AppLogo extends StatelessWidget {
                 color: AppColors.milkWhite,
                 borderRadius: BorderRadius.circular(AppRadii.sm),
                 border: Border.all(
-                  color: AppColors.vintageBlack,
-                  width: AppCartoon.borderThin,
+                  color: Theme.of(context).colorScheme.outlineVariant,
                 ),
               ),
               // `Align` con factor 1: centra el texto sin ensanchar la placa.

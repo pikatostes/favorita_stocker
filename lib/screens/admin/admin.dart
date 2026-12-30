@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../app_design.dart';
 import '../../notifications/notice_navigation.dart';
 import '../../widgets/app_logo.dart';
+import '../../widgets/app_ui.dart';
 import '../../widgets/lazy_tab.dart';
 import '../incidents.dart';
 import 'inventario.dart';
@@ -76,13 +78,23 @@ class _AdminScreenState extends State<AdminScreen>
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: const AppLogo(),
-          bottom: TabBar(
-            controller: _tabs,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [
-              for (final tab in AdminTab.values) Tab(text: tab.label),
-            ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(kTextTabBarHeight),
+            // En un móvil estrecho no caben todas: el difuminado indica que
+            // hay más al deslizar.
+            child: EdgeFade(
+              child: TabBar(
+                controller: _tabs,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                labelPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                ),
+                tabs: [
+                  for (final tab in AdminTab.values) Tab(text: tab.label),
+                ],
+              ),
+            ),
           ),
         ),
         body: TabBarView(

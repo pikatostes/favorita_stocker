@@ -506,7 +506,15 @@ ThemeData _themeFrom(ColorScheme scheme, {AppSemanticColors? semantic}) {
       labelStyle: textTheme.bodyMedium?.copyWith(
         color: scheme.onSurfaceVariant,
       ),
-      floatingLabelStyle: textTheme.bodySmall?.copyWith(color: scheme.primary),
+      // En la paleta diner el color principal es también el de error: la
+      // etiqueta solo se pone roja cuando de verdad hay uno.
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+        (states) => textTheme.bodySmall!.copyWith(
+          color: states.contains(WidgetState.error)
+              ? scheme.error
+              : scheme.onSurfaceVariant,
+        ),
+      ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadii.md),
         borderSide: inkBorder,
@@ -578,13 +586,14 @@ ThemeData _themeFrom(ColorScheme scheme, {AppSemanticColors? semantic}) {
     ),
     tabBarTheme: TabBarThemeData(
       labelColor: scheme.onSurface,
-      unselectedLabelColor: scheme.onSurfaceVariant,
+      // Mismo contraste que la activa: son secciones, no opciones apagadas.
+      unselectedLabelColor: scheme.onSurface,
       indicator: UnderlineTabIndicator(
-        borderSide: BorderSide(color: scheme.primary, width: 4),
+        borderSide: BorderSide(color: scheme.primary, width: 3),
         borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       indicatorSize: TabBarIndicatorSize.label,
-      dividerColor: Colors.transparent,
+      dividerColor: scheme.outlineVariant,
       labelStyle: textTheme.labelLarge,
       unselectedLabelStyle: textTheme.labelMedium,
       overlayColor: WidgetStatePropertyAll(

@@ -9,7 +9,6 @@ import '../schedule.dart';
 import '../shifts.dart';
 import '../tasks.dart';
 import '../widgets/app_ui.dart';
-import '../widgets/cartoon_border.dart';
 import '../widgets/user_avatar.dart';
 
 /// Pantalla de tareas del local.
@@ -618,17 +617,7 @@ class _TaskCard extends StatelessWidget {
       color: highlight?.color,
       // Contorno y sombra finos: en una lista larga, los de `Card` pesan mucho
       // y parecen un corte al desplazarse.
-      shape: highlight?.shape ??
-          (theme.legacyUi
-              ? null
-              : CartoonBorder(
-                  side: BorderSide(
-                    color: theme.colorScheme.outlineVariant,
-                    width: AppCartoon.borderThin,
-                  ),
-                  radius: AppRadii.lg,
-                  shadow: AppCartoon.shadowThin,
-                )),
+      shape: highlight?.shape ?? softCardShape(context),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(

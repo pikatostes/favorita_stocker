@@ -5,6 +5,86 @@ import '../theme.dart';
 import 'cartoon_border.dart';
 import 'retro_art.dart';
 
+/// Contorno y sombra finos para tarjetas largas o apiladas, donde los de `Card`
+/// pesan demasiado. `null` en legacy: vale el del tema.
+ShapeBorder? softCardShape(BuildContext context) {
+  final theme = Theme.of(context);
+  return theme.legacyUi
+      ? null
+      : CartoonBorder(
+          side: BorderSide(
+            color: theme.colorScheme.outlineVariant,
+            width: AppCartoon.borderThin,
+          ),
+          radius: AppRadii.lg,
+          shadow: AppCartoon.shadowThin,
+        );
+}
+
+/// Botón con contorno pero sin sombra, para acciones secundarias dentro de una
+/// tarjeta. `null` en legacy: vale el del tema.
+ButtonStyle? softButtonStyle(BuildContext context) {
+  final theme = Theme.of(context);
+  return theme.legacyUi
+      ? null
+      : OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+        ).copyWith(
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+        );
+}
+
+/// Difumina los bordes de un contenido con scroll horizontal mientras quede
+/// algo fuera de la vista por ese lado.
+class EdgeFade extends StatefulWidget {
+  final Widget child;
+
+  const EdgeFade({super.key, required this.child});
+
+  @override
+  State<EdgeFade> createState() => _EdgeFadeState();
+}
+
+class _EdgeFadeState extends State<EdgeFade> {
+  bool _before = false;
+  bool _after = false;
+
+  bool _update(ScrollMetrics metrics) {
+    final before = metrics.extentBefore > 1;
+    final after = metrics.extentAfter > 1;
+    if (before != _before || after != _after) {
+      setState(() {
+        _before = before;
+        _after = after;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notification) => _update(notification.metrics),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (notification) => _update(notification.metrics),
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => LinearGradient(
+              colors: [
+                _before ? Colors.transparent : Colors.black,
+                Colors.black,
+                Colors.black,
+                _after ? Colors.transparent : Colors.black,
+              ],
+              stops: const [0, 0.12, 0.88, 1],
+            ).createShader(bounds),
+            child: widget.child,
+          ),
+        ),
+      );
+}
+
 /// Fondo y contorno de una tarjeta resaltada (al llegar desde un aviso).
 ({Color color, ShapeBorder shape}) highlightedCardStyle(BuildContext context) {
   final theme = Theme.of(context);

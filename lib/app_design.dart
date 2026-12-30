@@ -44,10 +44,10 @@ abstract final class AppBreakpoints {
   static const double formMaxWidth = 720;
 
   /// Ancho de la barra inferior en móvil (sin contar el área segura).
-  static const double bottomBarHeight = 66;
+  static const double bottomBarHeight = 70;
 
   /// Aire bajo las etiquetas de la barra inferior.
-  static const double bottomBarInset = 6;
+  static const double bottomBarInset = 8;
 
   /// Ancho del menú lateral compacto (tablet).
   static const double railWidth = 88;

@@ -7,8 +7,7 @@ import '../formats.dart';
 /// Apariencia de un día dentro de [MonthCalendar].
 ///
 /// Solo describe el estado del día (relleno, color del número y borde). El
-/// calendario se encarga de superponer el borde de selección y el énfasis de
-/// "hoy", para que todas las pantallas se vean igual.
+/// calendario se encarga de enmarcar la celda elegida y del énfasis de "hoy", para que todas las pantallas se vean igual.
 class CalendarDayStyle {
   final Color? fill;
   final Color? textColor;
@@ -41,6 +40,10 @@ class MonthCalendar extends StatelessWidget {
   /// excepción...). Si es `null`, la celda solo muestra el número.
   final Widget? Function(DateTime day)? footerFor;
 
+  /// Marca opcional en la esquina superior derecha del número (por ejemplo,
+  /// que el día es una excepción).
+  final Widget? Function(DateTime day)? badgeFor;
+
   /// Acción adicional al final de la cabecera (por ejemplo, el botón «Hoy»).
   final Widget? headerTrailing;
 
@@ -64,6 +67,7 @@ class MonthCalendar extends StatelessWidget {
     required this.onMonthChanged,
     this.styleFor,
     this.footerFor,
+    this.badgeFor,
     this.headerTrailing,
     this.headerActions,
     this.cellHeight = 44,
@@ -156,31 +160,52 @@ class MonthCalendar extends StatelessWidget {
     final isToday = _sameDay(day, DateTime.now());
     final isSelected = _sameDay(day, selected);
     final footer = footerFor?.call(day);
-    final border =
-        isSelected ? Border.all(color: cs.onSurface, width: 2.5) : style.border;
+    final badge = badgeFor?.call(day);
 
+    // La selección enmarca la celda en vez del círculo, que sigue mostrando el
+    // estado del día.
     return InkWell(
       onTap: () => onSelect(day),
-      child: SizedBox(
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      child: Container(
         height: cellHeight,
+        decoration: isSelected
+            ? BoxDecoration(
+                color: cs.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(AppRadii.md),
+              )
+            : null,
+        // El contorno va delante para no restar alto al contenido.
+        foregroundDecoration: isSelected
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                border: Border.all(
+                  color: cs.onSurface,
+                  width: AppCartoon.borderThin,
+                ),
+              )
+            : null,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              width: dayDiameter,
-              height: dayDiameter,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: style.fill,
-                border: border,
-              ),
-              child: Text(
-                '${day.day}',
-                style: TextStyle(
-                  color: style.textColor ?? cs.onSurface,
-                  fontWeight: isToday ? FontWeight.w900 : FontWeight.normal,
-                  decoration: isToday ? TextDecoration.underline : null,
+            _withBadge(
+              badge,
+              Container(
+                width: dayDiameter,
+                height: dayDiameter,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: style.fill,
+                  border: style.border,
+                ),
+                child: Text(
+                  '${day.day}',
+                  style: TextStyle(
+                    color: style.textColor ?? cs.onSurface,
+                    fontWeight: isToday ? FontWeight.w900 : FontWeight.normal,
+                    decoration: isToday ? TextDecoration.underline : null,
+                  ),
                 ),
               ),
             ),
@@ -191,6 +216,13 @@ class MonthCalendar extends StatelessWidget {
     );
   }
 }
+
+Widget _withBadge(Widget? badge, Widget child) => badge == null
+    ? child
+    : Stack(
+        clipBehavior: Clip.none,
+        children: [child, Positioned(top: 0, right: 0, child: badge)],
+      );
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
