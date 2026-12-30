@@ -1,8 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stock_bar/legacy/landing/landing.dart';
 import 'package:stock_bar/screens/landing/landing.dart';
 
 void main() {
+  group('portada actual',
+      () => _tests((email) => LandingScreen(contactEmail: email)));
+  group('portada legacy',
+      () => _tests((email) => LegacyLandingScreen(contactEmail: email)));
+}
+
+void _tests(Widget Function(String email) landing) {
   Future<List<String?>> pump(
     WidgetTester tester,
     Size size, {
@@ -13,7 +21,7 @@ void main() {
     addTearDown(tester.view.reset);
     final opened = <String?>[];
     await tester.pumpWidget(MaterialApp(
-      home: LandingScreen(contactEmail: email),
+      home: landing(email),
       onGenerateRoute: (settings) {
         opened.add(settings.name);
         return MaterialPageRoute(builder: (_) => const Scaffold());

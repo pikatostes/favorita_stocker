@@ -12,26 +12,38 @@ import 'team_summary.dart';
 class AdminTonightCard extends StatelessWidget {
   final HomeData data;
 
-  const AdminTonightCard({super.key, required this.data});
+  /// Abre el horario en la noche de foco.
+  final VoidCallback? onOpenShifts;
+
+  const AdminTonightCard({super.key, required this.data, this.onOpenShifts});
 
   @override
   Widget build(BuildContext context) {
-    final drafts = data.shiftCounts.drafts;
+    final legacy = context.legacyUi;
+    // En modo legacy se cuentan los borradores de todo el mes.
+    final drafts = legacy
+        ? data.shiftCounts.drafts
+        : data.focusShifts
+            .where((shift) => shift.status == ShiftStatus.draft)
+            .length;
     final areas = data.focusShifts.map((shift) => shift.floor).toSet().length;
     final dayStart = DayShiftStart.fromShifts(data.focusShifts);
     final title =
         '${data.focusIsTonight ? 'Esta noche' : 'Próxima noche'} · ${formatShortDate(data.focusDay)}';
 
     return AppSectionCard(
+      prominent: true,
       icon: Icons.nightlife,
       title: title,
-      trailing: StatusPill(
-        label: drafts == 0
-            ? 'Sin borradores'
-            : '$drafts borrador${drafts == 1 ? '' : 'es'}',
-        tone: drafts == 0 ? AppTone.neutral : AppTone.warning,
-        dense: true,
-      ),
+      trailing: drafts == 0 && !legacy
+          ? null
+          : StatusPill(
+              label: drafts == 0
+                  ? 'Sin borradores'
+                  : formatCount(drafts, 'borrador', 'borradores'),
+              tone: drafts == 0 ? AppTone.neutral : AppTone.warning,
+              dense: true,
+            ),
       children: [
         TeamSummary(
           people: data.focusShifts.length,
@@ -46,7 +58,16 @@ class AdminTonightCard extends StatelessWidget {
           shifts: data.focusShifts,
           avatars: AppUser.avatarPaths(data.users),
           noOpener: data.floorsWithoutOpener,
-          emptyLabel: 'Sin turnos generados en esta planta.',
+          emptyLabel: legacy
+              ? 'Sin turnos generados en esta planta.'
+              : 'Sin turnos en esta planta',
+          emptyAction: onOpenShifts == null || legacy
+              ? null
+              : OutlinedButton.icon(
+                  onPressed: onOpenShifts,
+                  icon: const Icon(Icons.person_add_alt_1, size: 18),
+                  label: const Text('Asignar turnos'),
+                ),
         ),
       ],
     );

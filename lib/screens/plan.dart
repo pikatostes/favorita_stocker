@@ -521,7 +521,8 @@ class _PlanScreenState extends State<PlanScreen> {
                             AppSectionCard(
                               icon: Icons.route_outlined,
                               title:
-                                  '${plan.trips.length} viaje(s) · ${crates.length} cajas',
+                                  '${formatCount(plan.trips.length, 'viaje', 'viajes')} · '
+                                  '${formatCount(crates.length, 'caja', 'cajas')}',
                               trailing: StatusPill(
                                 label: '${plan.bottles} botellines',
                                 tone: AppTone.info,

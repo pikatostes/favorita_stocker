@@ -10,19 +10,23 @@ import 'widgets/incidents_card.dart';
 
 /// Cuadrícula de Inicio del administrador.
 ///
-/// El tamaño de cada tarjeta sigue su prioridad: consumo (análisis, donde más
-/// tiempo se pasa), noche, previsión, planificación e incidencias.
+/// Lo operativo va antes que el análisis: la noche y las incidencias primero,
+/// después la previsión y la planificación, y al final el histórico.
 ///
-/// - Estrecho: una columna, con la noche primero para verla sin desplazarse.
-/// - Medio: consumo a todo el ancho, noche junto a previsión e incidencias, y
-///   planificación como franja horizontal.
-/// - Grande: consumo como zona principal con la planificación debajo, y un
-///   lateral operativo con la noche, la previsión y las incidencias.
+/// - Estrecho: una columna en ese orden.
+/// - Medio y grande: noche junto a incidencias y previsión, y debajo, a todo el
+///   ancho, planificación y consumo. En grande la noche gana anchura.
+///
+/// En modo legacy manda el consumo, con la noche en un lateral.
 class AdminHomeGrid extends StatefulWidget {
   final HomeData data;
   final bool working;
   final VoidCallback onGenerate;
   final VoidCallback onPublish;
+
+  /// Accesos directos desde los estados vacíos.
+  final VoidCallback? onOpenShifts;
+  final VoidCallback? onOpenList;
 
   /// Carga alternativa del consumo para las pruebas.
   final Future<ConsumptionData> Function(DateTime since)? loadConsumption;
@@ -33,6 +37,8 @@ class AdminHomeGrid extends StatefulWidget {
     required this.working,
     required this.onGenerate,
     required this.onPublish,
+    this.onOpenShifts,
+    this.onOpenList,
     this.loadConsumption,
   });
 
@@ -54,9 +60,9 @@ class _AdminHomeGridState extends State<AdminHomeGrid> {
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          if (width >= AppBreakpoints.dashboardLarge) return _large();
-          if (width >= AppBreakpoints.dashboardMedium) return _medium();
-          return _small();
+          if (context.legacyUi) return _legacy(width);
+          if (width < AppBreakpoints.dashboardMedium) return _small();
+          return _wide(large: width >= AppBreakpoints.dashboardLarge);
         },
       );
 
@@ -64,11 +70,27 @@ class _AdminHomeGridState extends State<AdminHomeGrid> {
         key: _consumptionKey,
         refreshToken: widget.data,
         load: widget.loadConsumption,
+        onOpenList: widget.onOpenList,
       );
 
-  Widget get _tonight => AdminTonightCard(key: _tonightKey, data: widget.data);
+  Widget get _tonight => AdminTonightCard(
+        key: _tonightKey,
+        data: widget.data,
+        onOpenShifts: widget.onOpenShifts,
+      );
 
-  Widget get _incidents => IncidentsCard(key: _incidentsKey);
+  Widget get _incidents => IncidentsCard(
+        key: _incidentsKey,
+        margin: context.legacyUi
+            ? EdgeInsets.zero
+            : const EdgeInsets.only(bottom: AppSpacing.lg),
+      );
+
+  /// Las incidencias se cargan aparte: sin ellas no debe quedar un hueco.
+  Widget _incidentsAndForecast() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_incidents, _forecast(5)],
+      );
 
   Widget _forecast(int maxItems) =>
       AdminForecastCard(data: widget.data, maxItems: maxItems);
@@ -91,15 +113,26 @@ class _AdminHomeGridState extends State<AdminHomeGrid> {
         ],
       );
 
-  Widget _small() => _column([
-        _tonight,
-        _consumption,
-        _forecast(5),
-        _planning(),
-        _incidents,
-      ]);
-
-  Widget _medium() => _column([
+  /// Disposición anterior al rediseño.
+  Widget _legacy(double width) {
+    if (width >= AppBreakpoints.dashboardLarge) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 5,
+            child: _column([_consumption, _planning(horizontal: true)]),
+          ),
+          _gap,
+          Expanded(
+            flex: 3,
+            child: _column([_tonight, _forecast(6), _incidents]),
+          ),
+        ],
+      );
+    }
+    if (width >= AppBreakpoints.dashboardMedium) {
+      return _column([
         _consumption,
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,20 +144,33 @@ class _AdminHomeGridState extends State<AdminHomeGrid> {
         ),
         _planning(horizontal: true),
       ]);
+    }
+    return _column([
+      _tonight,
+      _consumption,
+      _forecast(5),
+      _planning(),
+      _incidents,
+    ]);
+  }
 
-  Widget _large() => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 5,
-            child: _column([
-              _consumption,
-              _planning(horizontal: true),
-            ]),
-          ),
-          _gap,
-          Expanded(
-              flex: 3, child: _column([_tonight, _forecast(6), _incidents])),
-        ],
-      );
+  Widget _small() => _column([
+        _tonight,
+        _incidentsAndForecast(),
+        _planning(),
+        _consumption,
+      ]);
+
+  Widget _wide({required bool large}) => _column([
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: large ? 5 : 4, child: _tonight),
+            _gap,
+            Expanded(flex: 4, child: _incidentsAndForecast()),
+          ],
+        ),
+        _planning(horizontal: true),
+        _consumption,
+      ]);
 }

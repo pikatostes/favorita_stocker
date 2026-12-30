@@ -8,6 +8,7 @@ import '../../db.dart';
 import '../../formats.dart';
 import '../../notifications.dart';
 import '../../widgets/app_ui.dart';
+import '../admin/calendario.dart';
 import '../plan.dart';
 import '../turnos/schedule/plan_config_dialog.dart';
 import 'home_content.dart';
@@ -21,7 +22,17 @@ class HomeDashboard extends StatefulWidget {
   final VoidCallback? onOpenTasks;
   final ValueChanged<AppNotice>? onOpenNotice;
 
-  const HomeDashboard({super.key, this.onOpenTasks, this.onOpenNotice});
+  /// Abre el horario en un día concreto.
+  final ValueChanged<DateTime>? onOpenShifts;
+  final VoidCallback? onOpenList;
+
+  const HomeDashboard({
+    super.key,
+    this.onOpenTasks,
+    this.onOpenNotice,
+    this.onOpenShifts,
+    this.onOpenList,
+  });
 
   @override
   State<HomeDashboard> createState() => _HomeDashboardState();
@@ -94,7 +105,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     await _runPlanning(
       action: () async {
         final count = await Db.i.generateMonthShifts(month, config: config);
-        return 'Generados $count turnos.';
+        return 'Generados: ${formatCount(count, 'turno', 'turnos')}.';
       },
       failure: 'No se pudo generar el horario',
     );
@@ -115,7 +126,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final ok = await showConfirmDialog(
       context,
       title: 'Publicar ${formatMonthLabel(month)}',
-      message: 'Se publicarán $drafts turnos. Los empleados podrán verlos en '
+      message:
+          'Borradores que se publicarán: $drafts. Los empleados podrán verlos en '
           'su horario.',
       confirmLabel: 'Publicar',
     );
@@ -191,6 +203,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
             onOpenPlan: _openNightPlan,
             onOpenTasks: widget.onOpenTasks,
             onOpenNotice: widget.onOpenNotice,
+            onOpenShifts: widget.onOpenShifts == null
+                ? null
+                : () => widget.onOpenShifts!(data.focusDay),
+            onOpenList: widget.onOpenList,
+            onOpenCalendar: (day) => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CalendarioScreen(initialDay: day),
+              ),
+            ),
           ),
         );
       },

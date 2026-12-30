@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
+
 /// Puntos de corte y medidas compartidas de La Favorita Stocker.
 ///
 /// Toda decisión responsive debe salir de aquí (o de los componentes que usan
@@ -92,9 +94,22 @@ abstract final class AppSpacing {
 abstract final class AppRadii {
   static const double sm = 8;
   static const double md = 12;
-  static const double lg = 16;
-  static const double xl = 22;
+  static const double lg = 18;
+  static const double xl = 24;
   static const double pill = 999;
+}
+
+/// Trazo «cartoon»: contornos gruesos y sombra dura, como pegatinas impresas.
+abstract final class AppCartoon {
+  /// Tarjetas, diálogos y carteles. La guía propone 3 px; en un panel con
+  /// muchas tarjetas pesa demasiado y se queda en 2.
+  static const double border = 2;
+
+  /// Controles, insignias y elementos repetidos en listas densas.
+  static const double borderThin = 1.5;
+
+  static const double shadow = 4;
+  static const double shadowThin = 2;
 }
 
 /// Medidas mínimas de interacción táctil.
@@ -134,7 +149,33 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     required this.onInfoContainer,
   });
 
+  /// Los de la guía: bloques planos de la paleta, sin verdes ni ocres propios.
+  static const diner = AppSemanticColors(
+    success: AppColors.midnightBlue,
+    successContainer: AppColors.dinerTurquoise,
+    onSuccessContainer: AppColors.vintageBlack,
+    warning: AppColors.vintageBlack,
+    warningContainer: AppColors.mustardYellow,
+    onWarningContainer: AppColors.vintageBlack,
+    info: AppColors.midnightBlue,
+    infoContainer: AppColors.peachSoda,
+    onInfoContainer: AppColors.vintageBlack,
+  );
+
   static const light = AppSemanticColors(
+    success: Color(0xFF2F6B45),
+    successContainer: Color(0xFFDCEFE3),
+    onSuccessContainer: Color(0xFF1B4028),
+    warning: Color(0xFF8A5A00),
+    warningContainer: Color(0xFFFBE7C0),
+    onWarningContainer: Color(0xFF4A2E00),
+    info: Color(0xFF263C56),
+    infoContainer: Color(0xFFD5EEEB),
+    onInfoContainer: Color(0xFF263C56),
+  );
+
+  /// Tonos claros del modo legacy: el azul informativo original.
+  static const legacyLight = AppSemanticColors(
     success: Color(0xFF2F6B45),
     successContainer: Color(0xFFDCEFE3),
     onSuccessContainer: Color(0xFF1B4028),
@@ -227,9 +268,7 @@ class AppToneColors {
 AppToneColors appToneColors(BuildContext context, AppTone tone) {
   final scheme = Theme.of(context).colorScheme;
   final semantic = AppSemanticColors.of(context);
-
-  Color borderOf(Color color, Color background) =>
-      Color.alphaBlend(color.withValues(alpha: 0.35), background);
+  if (context.legacyUi) return _legacyToneColors(scheme, semantic, tone);
 
   switch (tone) {
     case AppTone.neutral:
@@ -241,29 +280,73 @@ AppToneColors appToneColors(BuildContext context, AppTone tone) {
       );
     case AppTone.info:
       return AppToneColors(
-        foreground: semantic.info,
+        foreground: semantic.onInfoContainer,
         background: semantic.infoContainer,
-        border: borderOf(semantic.info, semantic.infoContainer),
+        border: scheme.outline,
       );
     case AppTone.success:
       return AppToneColors(
-        foreground: semantic.success,
+        foreground: semantic.onSuccessContainer,
         background: semantic.successContainer,
-        border: borderOf(semantic.success, semantic.successContainer),
+        border: scheme.outline,
       );
     case AppTone.warning:
       return AppToneColors(
-        foreground: semantic.warning,
+        foreground: semantic.onWarningContainer,
         background: semantic.warningContainer,
-        border: borderOf(semantic.warning, semantic.warningContainer),
+        border: scheme.outline,
       );
     case AppTone.danger:
       return AppToneColors(
-        foreground: scheme.error,
+        foreground: scheme.onErrorContainer,
         background: scheme.errorContainer,
-        border: borderOf(scheme.error, scheme.errorContainer),
+        border: scheme.outline,
       );
   }
+}
+
+/// Modo legacy: texto en el color del tono y borde suave del mismo color.
+AppToneColors _legacyToneColors(
+  ColorScheme scheme,
+  AppSemanticColors semantic,
+  AppTone tone,
+) {
+  final (foreground, background) = switch (tone) {
+    AppTone.neutral => (scheme.onSurfaceVariant, scheme.surfaceContainerHigh),
+    AppTone.info => (semantic.info, semantic.infoContainer),
+    AppTone.success => (semantic.success, semantic.successContainer),
+    AppTone.warning => (semantic.warning, semantic.warningContainer),
+    AppTone.danger => (scheme.error, scheme.errorContainer),
+  };
+  return AppToneColors(
+    foreground: foreground,
+    background: background,
+    border: tone == AppTone.neutral
+        ? scheme.outlineVariant
+        : Color.alphaBlend(foreground.withValues(alpha: 0.35), background),
+  );
+}
+
+/// Marca en el tema si la interfaz activa es la antigua (modo legacy).
+///
+/// Va en el tema, y no en una variable global, para que los widgets se
+/// reconstruyan solos al cambiar de modo.
+class AppUiMode extends ThemeExtension<AppUiMode> {
+  final bool legacy;
+
+  const AppUiMode({required this.legacy});
+
+  @override
+  AppUiMode copyWith({bool? legacy}) =>
+      AppUiMode(legacy: legacy ?? this.legacy);
+
+  @override
+  AppUiMode lerp(ThemeExtension<AppUiMode>? other, double t) =>
+      other is AppUiMode && t >= 0.5 ? other : this;
+}
+
+extension AppUiModeTheme on ThemeData {
+  bool get legacyUi => extension<AppUiMode>()?.legacy ?? false;
 }
 
 /// Atajos de lectura del layout compartidos por las pantallas.
@@ -279,6 +362,17 @@ extension AppLayoutContext on BuildContext {
   double get operationalMaxWidth => AppBreakpoints.operationalWidth(appWidth);
 
   AppSemanticColors get semanticColors => AppSemanticColors.of(this);
+
+  /// `true` si se muestra la interfaz anterior al rediseño.
+  bool get legacyUi => Theme.of(this).legacyUi;
+
+  /// Colores de un día cerrado por excepción en los calendarios.
+  ({Color fill, Color text}) get closedDayColors {
+    final scheme = Theme.of(this).colorScheme;
+    return legacyUi
+        ? (fill: scheme.errorContainer, text: scheme.onErrorContainer)
+        : (fill: scheme.tertiaryContainer, text: scheme.onTertiaryContainer);
+  }
 
   /// Padding exterior coherente según el tamaño de ventana.
   EdgeInsets get pagePadding {

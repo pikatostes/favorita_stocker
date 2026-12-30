@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_design.dart';
+import '../legacy/legacy_theme.dart';
 import '../theme.dart';
 
 /// Abre la hoja de selección de paletas.
@@ -24,7 +25,8 @@ Future<void> showPalettePicker(BuildContext context) async {
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
-          for (final palette in AppPalettes.all)
+          for (final palette
+              in current.legacy ? LegacyPalettes.all : AppPalettes.all)
             ListTile(
               selected: palette.id == current.id,
               leading: PaletteSwatch(palette: palette),
@@ -93,6 +95,23 @@ class PaletteButton extends StatelessWidget {
       onPressed: () => showPalettePicker(context),
     );
   }
+}
+
+/// Interruptor del modo legacy, que conserva la interfaz anterior al rediseño.
+class LegacyModeTile extends StatelessWidget {
+  const LegacyModeTile({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<AppPalette>(
+        valueListenable: selectedPalette,
+        builder: (context, current, _) => SwitchListTile(
+          secondary: const Icon(Icons.history),
+          title: const Text('Modo legacy'),
+          subtitle: const Text('Usa la interfaz anterior al rediseño'),
+          value: current.legacy,
+          onChanged: setLegacyMode,
+        ),
+      );
 }
 
 /// Fila de ajuste con la paleta activa y acceso al selector.

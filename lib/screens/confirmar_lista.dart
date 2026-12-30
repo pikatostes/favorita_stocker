@@ -87,7 +87,7 @@ class ConfirmarListaScreen extends StatelessWidget {
                     children: [
                       Text('Resumen del pedido',
                           style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: theme.legacyUi ? FontWeight.w800 : null,
                           )),
                       const SizedBox(height: 4),
                       Text([
@@ -227,7 +227,8 @@ class _Stat extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: 0.6),
+        color: theme.colorScheme.surface
+            .withValues(alpha: theme.legacyUi ? 0.6 : 1),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(

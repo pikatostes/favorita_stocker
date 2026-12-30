@@ -543,7 +543,6 @@ class _ProductDialogState extends State<_ProductDialog> {
                         Text(
                           editing ? 'Editar producto' : 'Nuevo producto',
                           style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 2),

@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../theme.dart';
+
 /// Caja de botellines vista desde arriba, con una chapa por botellín.
 ///
 /// Es el dibujo que identifica la portada: aparece en la cabecera y en la demo
@@ -55,7 +57,6 @@ class _CratePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cell = size.width / (columns + 0.7);
     final margin = cell * 0.35;
-    final well = Color.lerp(color, Colors.black, 0.38)!;
 
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(cell * 0.3)),
@@ -76,7 +77,7 @@ class _CratePainter extends CustomPainter {
           ),
           Radius.circular(cell * 0.12),
         ),
-        Paint()..color = well,
+        Paint()..color = AppColors.midnightBlue,
       );
       if (i < caps.length) _paintCap(canvas, center, cell * 0.4, caps[i]);
     }
@@ -98,7 +99,10 @@ class _CratePainter extends CustomPainter {
     canvas.drawCircle(
       center,
       radius * 0.64,
-      Paint()..color = Color.lerp(cap, Colors.white, 0.22)!,
+      Paint()
+        ..color = AppColors.vintageBlack
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = radius * 0.1,
     );
   }
 

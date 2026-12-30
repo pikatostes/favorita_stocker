@@ -55,7 +55,6 @@ class MyDayCard extends StatelessWidget {
           Text(
             next.timeLabel,
             style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
               letterSpacing: -0.6,
             ),
           ),
@@ -69,7 +68,7 @@ class MyDayCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '+${data.myUpcoming.length - 1} turnos más publicados',
+                '+${formatCount(data.myUpcoming.length - 1, 'turno más publicado', 'turnos más publicados')}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.primary,
                   fontWeight: FontWeight.w600,

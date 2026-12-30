@@ -1,6 +1,31 @@
 import 'package:flutter/material.dart';
 
 import '../app_design.dart';
+import '../theme.dart';
+import 'cartoon_border.dart';
+import 'retro_art.dart';
+
+/// Fondo y contorno de una tarjeta resaltada (al llegar desde un aviso).
+({Color color, ShapeBorder shape}) highlightedCardStyle(BuildContext context) {
+  final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
+  final side = BorderSide(color: scheme.primary, width: AppCartoon.border);
+  return theme.legacyUi
+      ? (
+          color: Color.alphaBlend(
+            scheme.primary.withValues(alpha: 0.10),
+            scheme.surfaceContainerLow,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: side,
+          ),
+        )
+      : (
+          color: scheme.surfaceContainerHigh,
+          shape: CartoonBorder(side: side, radius: AppRadii.lg),
+        );
+}
 
 /// Tarjeta de sección con un icono y un título, seguida de su contenido.
 class AppSectionCard extends StatelessWidget {
@@ -12,6 +37,10 @@ class AppSectionCard extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final bool dense;
 
+  /// Panel principal de la pantalla: título de rótulo e icono destacado. Debe
+  /// haber como mucho uno por pantalla.
+  final bool prominent;
+
   const AppSectionCard({
     super.key,
     required this.icon,
@@ -21,12 +50,17 @@ class AppSectionCard extends StatelessWidget {
     this.trailing,
     this.padding,
     this.dense = false,
+    this.prominent = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final gap = dense ? AppSpacing.sm : AppSpacing.md;
+    final legacy = theme.legacyUi;
+    // El modo legacy no distingue un panel principal.
+    final prominent = this.prominent && !legacy;
+    final iconBox = legacy ? (dense ? 26.0 : 30.0) : (dense ? 28.0 : 34.0);
     return Card(
       margin: margin,
       child: Padding(
@@ -44,16 +78,22 @@ class AppSectionCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: dense ? 26 : 30,
-                  height: dense ? 26 : 30,
+                  width: iconBox,
+                  height: iconBox,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                    color: prominent || legacy
+                        ? theme.colorScheme.primaryContainer
+                        : theme.colorScheme.surfaceContainerHigh,
+                    shape: legacy ? BoxShape.rectangle : BoxShape.circle,
+                    borderRadius:
+                        legacy ? BorderRadius.circular(AppRadii.sm) : null,
                   ),
                   child: Icon(
                     icon,
-                    size: dense ? 16 : 18,
-                    color: theme.colorScheme.onPrimaryContainer,
+                    size: dense ? (legacy ? 16 : 15) : 18,
+                    color: prominent || legacy
+                        ? theme.colorScheme.onPrimaryContainer
+                        : theme.colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -62,13 +102,17 @@ class AppSectionCard extends StatelessWidget {
                     header: true,
                     child: Text(
                       title,
-                      style: (dense
-                              ? theme.textTheme.titleSmall
-                              : theme.textTheme.titleMedium)
-                          ?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurface,
-                      ),
+                      style: prominent
+                          ? theme.textTheme.titleLarge
+                              ?.copyWith(color: theme.colorScheme.onSurface)
+                          : (dense
+                                  ? theme.textTheme.titleSmall
+                                  : theme.textTheme.titleMedium)
+                              ?.copyWith(
+                              fontWeight:
+                                  legacy ? FontWeight.w700 : FontWeight.w800,
+                              color: theme.colorScheme.onSurface,
+                            ),
                     ),
                   ),
                 ),
@@ -217,7 +261,7 @@ class AlertBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.background,
         borderRadius: BorderRadius.circular(AppRadii.md),
-        border: Border.all(color: colors.border),
+        border: theme.legacyUi ? Border.all(color: colors.border) : null,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -286,51 +330,58 @@ class AppStatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = appToneColors(context, tone);
+    final legacy = theme.legacyUi;
+    final text = theme.textTheme;
     return Container(
       padding: EdgeInsets.all(dense ? 10 : AppSpacing.md),
       decoration: BoxDecoration(
         color: colors.background,
         borderRadius: BorderRadius.circular(AppRadii.md),
-        border: Border.all(
-          color: tone == AppTone.neutral
-              ? theme.colorScheme.outlineVariant
-              : colors.border,
-        ),
+        border: legacy ? Border.all(color: colors.border) : null,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(icon, size: dense ? 14 : 16, color: colors.foreground),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: (dense
-                          ? theme.textTheme.labelSmall
-                          : theme.textTheme.labelMedium)
-                      ?.copyWith(color: colors.foreground),
+          LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                // En tres columnas de móvil el icono cortaría la etiqueta.
+                if (legacy || constraints.maxWidth >= 96) ...[
+                  Icon(icon, size: dense ? 14 : 16, color: colors.foreground),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: (dense
+                            ? theme.textTheme.labelSmall
+                            : theme.textTheme.labelMedium)
+                        ?.copyWith(color: colors.foreground),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           SizedBox(height: dense ? 4 : 6),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: (dense
-                    ? theme.textTheme.titleMedium
-                    : theme.textTheme.headlineSmall)
-                ?.copyWith(
-              color: colors.foreground,
-              fontWeight: FontWeight.w800,
-              height: 1.05,
-            ),
+            style: legacy
+                ? (dense ? text.titleMedium : text.headlineSmall)?.copyWith(
+                    color: colors.foreground,
+                    fontWeight: FontWeight.w800,
+                    height: 1.05,
+                  )
+                : (dense ? text.headlineSmall : text.headlineMedium)?.copyWith(
+                    color: colors.foreground,
+                    fontFamily: AppFonts.display,
+                    fontWeight: FontWeight.w400,
+                    height: 1.05,
+                  ),
           ),
           if (hint != null) ...[
             const SizedBox(height: 2),
@@ -338,7 +389,9 @@ class AppStatTile extends StatelessWidget {
               hint!,
               maxLines: 2,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.foreground.withValues(alpha: 0.82),
+                color: legacy
+                    ? colors.foreground.withValues(alpha: 0.82)
+                    : colors.foreground,
               ),
             ),
           ],
@@ -380,7 +433,7 @@ class AppStatsRow extends StatelessWidget {
                   stat.value,
                   style: theme.textTheme.titleLarge?.copyWith(
                     color: stat.color,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: theme.legacyUi ? FontWeight.w800 : null,
                   ),
                 ),
                 Text(
@@ -431,6 +484,7 @@ class AppPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final legacy = theme.legacyUi;
     final titleBlock = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -447,12 +501,21 @@ class AppPageHeader extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 2),
                   child: Text(
-                    eyebrow!.toUpperCase(),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.1,
-                    ),
+                    legacy ? eyebrow!.toUpperCase() : eyebrow!,
+                    maxLines: legacy ? null : 1,
+                    overflow: legacy ? null : TextOverflow.ellipsis,
+                    style: legacy
+                        ? theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.1,
+                          )
+                        : theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontFamily: AppFonts.script,
+                            fontWeight: FontWeight.w400,
+                            height: 1.4,
+                          ),
                   ),
                 ),
               Semantics(
@@ -465,8 +528,10 @@ class AppPageHeader extends StatelessWidget {
                           ? theme.textTheme.titleLarge
                           : theme.textTheme.headlineSmall)
                       ?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w800,
+                    color: legacy
+                        ? theme.colorScheme.onSurface
+                        : theme.colorScheme.primary,
+                    fontWeight: legacy ? FontWeight.w800 : null,
                   ),
                 ),
               ),
@@ -492,8 +557,7 @@ class AppPageHeader extends StatelessWidget {
       padding: padding,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final stack =
-              !inlineActions &&
+          final stack = !inlineActions &&
               actions.isNotEmpty &&
               (constraints.maxWidth < 720 || actions.length > 3);
           if (actions.isEmpty) return titleBlock;
@@ -579,6 +643,30 @@ class AppLoadingState extends StatelessWidget {
       );
 }
 
+/// Icono de los estados vacío y de error en modo legacy.
+class _LegacyStateIcon extends StatelessWidget {
+  final IconData icon;
+  final Color background;
+  final Color foreground;
+
+  const _LegacyStateIcon({
+    required this.icon,
+    required this.background,
+    required this.foreground,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Icon(icon, size: 26, color: foreground),
+      );
+}
+
 /// Estado vacío compartido.
 class AppEmptyState extends StatelessWidget {
   final IconData icon;
@@ -605,19 +693,23 @@ class AppEmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(AppRadii.lg),
+              if (theme.legacyUi)
+                _LegacyStateIcon(
+                  icon: icon,
+                  background: theme.colorScheme.surfaceContainerHigh,
+                  foreground: theme.colorScheme.onSurfaceVariant,
+                )
+              else
+                Starburst(
+                  size: 72,
+                  color: theme.colorScheme.primaryContainer,
+                  ink: theme.colorScheme.shadow,
+                  child: Icon(
+                    icon,
+                    size: 28,
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
                 ),
-                child: Icon(
-                  icon,
-                  size: 26,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
               const SizedBox(height: AppSpacing.md),
               Text(
                 title,
@@ -666,19 +758,14 @@ class AppErrorState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(AppRadii.lg),
-                ),
-                child: Icon(
-                  Icons.error_outline,
-                  size: 26,
-                  color: theme.colorScheme.onErrorContainer,
-                ),
-              ),
+              if (theme.legacyUi)
+                _LegacyStateIcon(
+                  icon: Icons.error_outline,
+                  background: theme.colorScheme.errorContainer,
+                  foreground: theme.colorScheme.onErrorContainer,
+                )
+              else
+                const RetroMascot(height: 96, mood: MascotMood.worried),
               const SizedBox(height: AppSpacing.md),
               Text(
                 title,

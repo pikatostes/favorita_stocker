@@ -170,7 +170,8 @@ class _ScheduleTabState extends State<ScheduleTab> {
       return;
     }
     if (!mounted) return;
-    showAppSnack(context, 'Generados ${generated.length} turnos.');
+    showAppSnack(context,
+        'Generados: ${formatCount(generated.length, 'turno', 'turnos')}.');
   }
 
   /// Genera el horario del día seleccionado sin tocar el resto del mes.
@@ -253,7 +254,8 @@ class _ScheduleTabState extends State<ScheduleTab> {
     if (!mounted) return;
     showAppSnack(
       context,
-      'Generados ${generated.length} turnos para el ${formatLongDate(day)}.',
+      'Generados: ${formatCount(generated.length, 'turno', 'turnos')} '
+      'para el ${formatLongDate(day)}.',
     );
   }
 

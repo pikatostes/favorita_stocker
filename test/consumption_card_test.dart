@@ -77,7 +77,10 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    await tester.tap(find.byTooltip('Quitar Cruzcampo'));
+    await tester.tap(find.text('Elegir productos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('consumo-producto-1')));
+    await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
     expect(_names(tester), ['Coca-Cola', 'Nestea']);
 
@@ -143,5 +146,43 @@ void main() {
     await tester.tap(find.text('Reintentar'));
     await tester.pumpAndSettle();
     expect(find.byType(ConsumptionChart), findsOneWidget);
+  });
+
+  test('un pico aislado no fija la escala de la gráfica', () {
+    final normal = [for (var i = 0; i < 11; i++) 80 + i * 4];
+    expect(consumptionAxisMax([normal]), 120);
+    expect(
+        consumptionAxisMax([
+          [...normal, 4000]
+        ]),
+        120);
+    // Un producto que se vende mucho más no es un pico.
+    expect(
+      consumptionAxisMax([
+        normal,
+        [for (final v in normal) v * 10],
+      ]),
+      1200,
+    );
+    expect(consumptionAxisMax([const <int>[]]), 0);
+  });
+
+  testWidgets('avisa cuando recorta un pico', (tester) async {
+    await _pump(tester,
+        load: (_) async => (
+              products: _products,
+              history: {
+                for (var day = 1; day <= 28; day += 3)
+                  '2026-12-${'$day'.padLeft(2, '0')}': {1: 90},
+                for (var day = 1; day <= 28; day += 7)
+                  '2026-11-${'$day'.padLeft(2, '0')}': {
+                    1: day == 8 ? 9000 : 90
+                  },
+                for (var day = 1; day <= 28; day += 7)
+                  '2026-10-${'$day'.padLeft(2, '0')}': {1: 90},
+              },
+            ));
+    expect(find.textContaining('están recortados'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

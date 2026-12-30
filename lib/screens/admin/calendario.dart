@@ -27,15 +27,18 @@ class CalendarioScreen extends StatefulWidget {
   /// AppBar; el botón «Hoy» pasa a la cabecera del contenido.
   final bool embedded;
 
-  const CalendarioScreen({super.key, this.embedded = false});
+  /// Día que se muestra al abrir; por defecto, hoy.
+  final DateTime? initialDay;
+
+  const CalendarioScreen({super.key, this.embedded = false, this.initialDay});
 
   @override
   State<CalendarioScreen> createState() => _CalendarioScreenState();
 }
 
 class _CalendarioScreenState extends State<CalendarioScreen> {
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  DateTime _selected = Schedule.day(DateTime.now());
+  late DateTime _selected = Schedule.day(widget.initialDay ?? DateTime.now());
+  late DateTime _month = DateTime(_selected.year, _selected.month);
   Floor _floor = Floor.plantaBaja;
   late Future<_CalData> _future = _load();
   late final VoidCallback _stopWatching;
@@ -151,8 +154,8 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     }
     if (sp != null && !sp.open) {
       return CalendarDayStyle(
-        fill: cs.errorContainer,
-        textColor: cs.onErrorContainer,
+        fill: context.closedDayColors.fill,
+        textColor: context.closedDayColors.text,
       );
     }
     if (Schedule.isOpen(day, d.special)) {
@@ -200,7 +203,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     return Wrap(runSpacing: wideStyle ? 6 : 4, children: [
       item(dot(cs.primary), 'Con lista'),
       item(dot(null, border: cs.primary), 'Abre'),
-      item(dot(cs.errorContainer), 'Cerrado (excepción)'),
+      item(dot(context.closedDayColors.fill), 'Cerrado (excepción)'),
       item(Icon(Icons.circle, size: 8, color: cs.tertiary), 'Excepción'),
     ]);
   }
@@ -266,7 +269,6 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                   DateFormat('EEEE d MMMM yyyy', 'es').format(_selected)),
               style: wideStyle
                   ? theme.textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700)
                   : theme.textTheme.titleMedium),
           SizedBox(height: wideStyle ? 12 : 8),
           _floorSelector(),
@@ -678,7 +680,7 @@ class _ForecastCardState extends State<_ForecastCard> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '${f.boxes} cajas',
+                            formatCount(f.boxes, 'caja', 'cajas'),
                             style: theme.textTheme.bodySmall,
                           ),
                         ]),

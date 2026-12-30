@@ -603,20 +603,11 @@ class _IncidentCard extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final canDelete = isAdmin || canEdit;
+    final highlight = highlighted ? highlightedCardStyle(context) : null;
 
     return Card(
-      color: highlighted
-          ? Color.alphaBlend(
-              theme.colorScheme.primary.withValues(alpha: 0.10),
-              theme.colorScheme.surfaceContainerLow,
-            )
-          : null,
-      shape: highlighted
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.lg),
-              side: BorderSide(color: theme.colorScheme.primary, width: 2),
-            )
-          : null,
+      color: highlight?.color,
+      shape: highlight?.shape,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(

@@ -62,7 +62,8 @@ dashboard o con `supabase db push`. La app no crea tablas al arrancar.
 lib/
   main.dart              Arranque: Supabase.initialize, locale es y MaterialApp (temas claro/oscuro) con rutas.
   app_routes.dart        Rutas con nombre (`/`, `/login`, `/registro`, `/app`), redirecciones por sesión y URL de arranque.
-  theme.dart             Paleta de marca (AppColors), propuestas de tema (AppPalettes) y selector.
+  theme.dart             Paleta de marca (AppColors), tipografías (AppFonts), propuestas de tema (AppPalettes), selector y `setLegacyMode`.
+  legacy/                Interfaz anterior al rediseño: tema y paletas (LegacyPalettes), cabecera de Inicio y portada.
   models.dart            Dominio: formatMeasure, kGroupImages, CrateType, Product, SpecialDay, Forecast(Result).
   schedule.dart          Calendario/horario del bar (apertura, día de servicio, retención).
   shifts.dart            Turnos: Floor, JobPosition, ShiftStatus, AppUser, Shift, ShiftPlanConfig y ShiftGenerator.
@@ -572,6 +573,30 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   En móvil la interfaz se reduce a lo esencial: filtros en una línea, «+»
   flotante, tarjetas con una sola acción visible y el resto en menús ⋮; en el
   editor cada producto es una línea hasta que se añade.
+- **Imagen «Happy Days Diner»** (`lib/style_guide_happy_days_diner.pdf`): rojo y
+  crema de base, turquesa y mostaza de acento. Los contornos usan
+  `ColorScheme.shadow` como tinta y `CartoonBorder`
+  (`widgets/cartoon_border.dart`), que dibuja la sombra dura dentro del propio
+  widget. Los adornos (`CheckerStrip`, `Sunburst`, `Starburst`, `RetroMascot`)
+  están en `widgets/retro_art.dart`. Lilita One (titulares) solo tiene un peso:
+  no le pongas `fontWeight`; Pacifico queda para frases cortas.
+  La paleta `diner` usa solo los ocho colores de la guía, planos: no añadas
+  tonos derivados (`lerp`, `alphaBlend`) ni hex nuevos. No tiene versión
+  nocturna, así que se ve igual con el sistema en modo oscuro.
+  El contorno negro queda para tarjetas y controles, no para lo de dentro. Los
+  datos van en tono neutro y solo se colorea lo que pide atención; un único
+  botón relleno por tarjeta y un único `AppSectionCard(prominent: true)` por
+  pantalla. Cantidades con nombre: `formatCount` (`formats.dart`).
+- **Modo legacy**: la app arranca siempre con la interfaz anterior al rediseño
+  (la del commit `628e7b7`); se cambia en Cuenta con `LegacyModeTile`. No se
+  guarda entre sesiones, igual que la paleta. El tema lleva la marca
+  `AppUiMode`; los widgets la leen con `context.legacyUi` o `theme.legacyUi`.
+  Las diferencias pequeñas se resuelven en el propio widget; lo que cambió por
+  completo vive en `lib/legacy/`. Cada modo tiene sus paletas
+  (`LegacyPalettes.all` / `AppPalettes.all`) y recuerda la última elegida. Al
+  cambiar un widget compartido, comprueba los dos modos.
+- **Gráfica de consumo**: `consumptionAxisMax` evita que un pico aislado aplaste
+  la escala; el pico se dibuja recortado con su valor encima.
 - **Paleta de colores** (`widgets/palette_picker.dart`): `PaletteTile` en Cuenta
   y `PaletteButton` para barras de acciones abren `showPalettePicker`, que
   actualiza `selectedPalette` (`theme.dart`).
@@ -593,7 +618,7 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   `planningWarnings`, `publishedFocusShifts`…). El administrador ve turnos y personal
   de la noche, estado del mes, previsión y avisos, con acciones para
   generar/publicar. `AdminHomeGrid` coloca sus tarjetas por prioridad
-  (consumo, noche, previsión, planificación, incidencias) según el ancho útil
+  (noche e incidencias, previsión, planificación y, al final, consumo) según el ancho útil
   (`AppBreakpoints.dashboardMedium`/`dashboardLarge`). El empleado ve su próximo turno, sus horas, el equipo de la
   noche y avisos; los turnos en borrador no se muestran. Quien tiene el puesto
   de mantenimiento (`AppUser.isMaintenance`) ve además, destacada al principio,
@@ -817,6 +842,8 @@ Un archivo por módulo, tests de **comportamiento** (sin mocks de UI salvo widge
 | `shift_overlap_test.dart` | Solapes de franjas (incluida la madrugada) y filtrado por persona. |
 | `read_cache_test.dart` | Reutilización, consultas concurrentes, invalidación por tabla y errores. |
 | `notifications_test.dart` | `appNoticeFromRow`, deduplicación de avisos persistidos, detección de turnos/listas (respaldo), destinatarios, ventana de guardado propio, destino/URL de cada aviso y ciclo de la campana. |
+| `retro_theme_test.dart` | Paleta por defecto (solo colores de la guía), contraste de los textos y geometría de `CartoonBorder`. |
+| `legacy/` | Modo legacy: arranque, interruptor, paletas y disposición antigua de Inicio y consumo. |
 | `lazy_tab_test.dart` | Construcción perezosa y conservación del estado de pestañas ya abiertas. |
 
 Convención: helpers `_p(...)`/`_product(...)` para construir objetos de prueba.

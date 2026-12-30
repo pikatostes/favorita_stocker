@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../app_design.dart';
 import '../../../schedule.dart';
 import '../../../shifts.dart';
 import '../../../widgets/user_avatar.dart';
@@ -133,6 +134,7 @@ class ShiftTimeline extends StatelessWidget {
   }) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final legacy = theme.legacyUi;
     final start = range.$1;
     final end = range.$2;
     final sorted = [...rowShifts]..sort(
@@ -220,13 +222,17 @@ class ShiftTimeline extends StatelessWidget {
               padding: const EdgeInsets.all(_barPadding),
               decoration: BoxDecoration(
                 color: containsCurrentUser
-                    ? cs.tertiaryContainer.withValues(alpha: 0.75)
-                    : cs.primaryContainer.withValues(alpha: 0.55),
+                    ? cs.tertiaryContainer.withValues(alpha: legacy ? 0.75 : 1)
+                    : legacy
+                        ? cs.primaryContainer.withValues(alpha: 0.55)
+                        : cs.secondaryContainer,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: containsCurrentUser
                       ? cs.tertiary
-                      : cs.primary.withValues(alpha: 0.25),
+                      : legacy
+                          ? cs.primary.withValues(alpha: 0.25)
+                          : cs.secondary,
                   width: containsCurrentUser ? 2 : 1,
                 ),
               ),
