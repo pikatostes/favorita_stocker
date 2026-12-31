@@ -38,8 +38,8 @@ abstract final class LandingCopy {
   static const forecastTitle = 'Y al día siguiente, ya sabes qué reponer';
   static const forecastBody =
       'La previsión aprende de las listas que guardas: parte de tus últimas '
-      'ocho jornadas comparables, da más peso a las recientes y añade un 10 % '
-      'de margen. Cuando hay datos de otros años, también tiene en cuenta la '
+      'ocho jornadas comparables, da más peso a las recientes y añade el '
+      'margen que tú decidas. Cuando hay datos de otros años, también tiene en cuenta la '
       'época.';
 
   static const featuresTitle = 'Se adapta a tu local, no al revés';

@@ -327,6 +327,21 @@ class Db {
         },
       );
 
+  /// Crea ([CrateType.id] nulo) o actualiza un tipo de caja. Cambia para todos
+  /// los productos que lo usan.
+  Future<int> saveBoxType(CrateType box) => _saveRow('box_type', box.id, {
+        'type': box.name.trim(),
+        'units_per_box': box.units,
+        'size': box.size,
+        'height': box.height,
+        'width': box.width,
+        'format': box.format,
+        'trip_capacity': box.trip,
+      });
+
+  /// Borra un tipo de caja. Falla si algún producto lo usa.
+  Future<void> deleteBoxType(int id) => _deleteRow('box_type', id);
+
   /// Grupos de variantes (categoría y nombre) existentes en la BD.
   Future<List<({String category, String name})>> productGroups() => _cached(
         key: 'productGroups',
@@ -1361,9 +1376,9 @@ class Db {
   Future<void> regenerateJoinCode() =>
       _establishmentRpc('regenerate_join_code', const {});
 
-  /// Guarda días, horas y plantas del establecimiento activo.
+  /// Guarda nombre, horario, plantas y normas del establecimiento activo.
   Future<void> saveVenueSetup(VenueSetup setup) => _establishmentRpc(
-      'save_establishment_setup', {'p_setup': setup.toJson()});
+      'save_establishment_config', {'p_setup': setup.toJson()});
 
   static const String _logoBucket = 'logos';
 

@@ -72,8 +72,8 @@ class PositionsTab extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             Text(
               'Al generar el horario, cada persona se asigna primero a su '
-              'planta habitual. Las plantas se cambian en Cuenta → '
-              'Configurar local.',
+              'planta habitual. Las plantas y el nombre de los puestos se '
+              'cambian en Admin → Configuración.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpacing.lg),

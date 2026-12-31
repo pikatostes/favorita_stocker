@@ -6,6 +6,7 @@ import '../../widgets/app_logo.dart';
 import '../../widgets/app_ui.dart';
 import '../../widgets/lazy_tab.dart';
 import '../incidents.dart';
+import '../venue_setup.dart';
 import 'inventario.dart';
 import 'calendario.dart';
 import 'orders/orders_tab.dart';
@@ -15,7 +16,8 @@ enum AdminTab {
   calendar('Calendario'),
   inventory('Inventario'),
   orders('Pedidos'),
-  incidents('Incidencias');
+  incidents('Incidencias'),
+  settings('Configuración');
 
   final String label;
 
@@ -23,7 +25,8 @@ enum AdminTab {
 }
 
 /// Zona de administración: agrupa Calendario, Inventario (catálogo y stock),
-/// Pedidos a proveedores e Incidencias en una sola pestaña principal, con pestañas internas.
+/// Pedidos a proveedores, Incidencias y la Configuración del local en una sola
+/// pestaña principal, con pestañas internas.
 class AdminScreen extends StatefulWidget {
   /// Aviso de stock que debe abrir directamente el Inventario.
   final NoticeTarget? notice;
@@ -119,6 +122,11 @@ class _AdminScreenState extends State<AdminScreen>
               index: AdminTab.incidents.index,
               controller: _tabs,
               builder: (_) => const IncidentsScreen(embedded: true),
+            ),
+            LazyTab(
+              index: AdminTab.settings.index,
+              controller: _tabs,
+              builder: (_) => const VenueSetupScreen(embedded: true),
             ),
           ],
         ),

@@ -218,7 +218,7 @@ void main() {
         isTrue,
       );
       expect(
-        asMaintenance.every((s) => s.positionName == 'Manteni'),
+        asMaintenance.every((s) => s.positionName == 'Mantenimiento'),
         isTrue,
       );
     });
@@ -491,7 +491,7 @@ void main() {
       expect(shifts, isNotEmpty);
       expect(shifts.every((s) => s.floor == Floor.plantaBaja), isTrue);
       expect(shifts.every((s) => s.position == JobPosition.manteni), isTrue);
-      expect(shifts.every((s) => s.positionName == 'Manteni'), isTrue);
+      expect(shifts.every((s) => s.positionName == 'Mantenimiento'), isTrue);
     });
 
     test('solo los empleados con opener abren', () {
@@ -626,9 +626,8 @@ void main() {
         // Un turno completo cubre la apertura y el segundo turno.
         expect(
           day
-              .where((s) =>
-                  s.startMin == _openingStart &&
-                  s.endMin == _closingEnd)
+              .where(
+                  (s) => s.startMin == _openingStart && s.endMin == _closingEnd)
               .length,
           1,
           reason: date,
@@ -713,9 +712,7 @@ void main() {
       expect(shifts, isNotEmpty);
       expect(
         shifts.any(
-          (s) =>
-              s.startMin == _openingStart &&
-              s.endMin == _closingEnd,
+          (s) => s.startMin == _openingStart && s.endMin == _closingEnd,
         ),
         isFalse,
       );

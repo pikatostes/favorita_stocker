@@ -138,7 +138,7 @@ class _ShiftDialogState extends State<ShiftDialog> {
               ),
               if (_isMaintenance)
                 Text(
-                  'Manteni trabaja siempre en ${Floor.main.label}.',
+                  '${JobPosition.manteni.label} trabaja siempre en ${Floor.main.label}.',
                   style: muted,
                 ),
               const ShiftFormLabel('Estado'),

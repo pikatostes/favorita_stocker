@@ -7,19 +7,23 @@ import 'venue_setup.dart';
 export 'venue_setup.dart' show Floor, FloorMinimums;
 
 /// Puesto habitual de un empleado. El catálogo es fijo: camarero, manteni y
-/// bar_maintainer. Los usuarios con puesto `manteni` trabajan siempre en la
+/// bar_maintainer, pero cada local puede llamarlos a su manera
+/// ([VenueRules.positionNames]). Los usuarios con puesto `manteni` trabajan siempre en la
 /// planta principal ([Floor.main]), tengan la que tengan configurada.
 ///
 /// `bar_maintainer` es el rol encargado de las tareas del bar: puede crear y
 /// gestionar tareas además del administrador.
 enum JobPosition {
   camarero('camarero', 'Camarero'),
-  manteni('manteni', 'Manteni'),
-  barMaintainer('bar_maintainer', 'Bar maintainer');
+  manteni('manteni', 'Mantenimiento'),
+  barMaintainer('bar_maintainer', 'Encargado de tareas');
 
-  const JobPosition(this.db, this.label);
+  const JobPosition(this.db, this.defaultLabel);
   final String db;
-  final String label;
+  final String defaultLabel;
+
+  /// Nombre en el establecimiento activo.
+  String get label => venueSetup.value.rules.positionNames[db] ?? defaultLabel;
 
   static JobPosition? fromDb(String? value) {
     if (value == null) return null;
@@ -55,12 +59,16 @@ enum ShiftStatus {
 enum UserRole {
   admin('admin', 'Administrador'),
   employee('employee', 'Empleado'),
-  barMaintainer('bar_maintainer', 'Bar maintainer');
+  barMaintainer('bar_maintainer', '');
 
   final String db;
-  final String label;
+  final String _label;
 
-  const UserRole(this.db, this.label);
+  const UserRole(this.db, this._label);
+
+  /// `bar_maintainer` se llama igual que su puesto.
+  String get label =>
+      this == barMaintainer ? JobPosition.barMaintainer.label : _label;
 
   static UserRole fromDb(String? value) => values.firstWhere(
         (role) => role.db == value,
@@ -392,18 +400,15 @@ int shiftDurationMinutes(int startMin, int endMin) {
   return raw > 0 ? raw : raw + 24 * 60;
 }
 
-/// Descanso automático según la regla del local:
-/// - solo para quien entra antes del cambio de turno;
-/// - más de 8 h → 40 min;
-/// - más de 6 h → 25 min.
+/// Descanso automático según las normas del local ([VenueRules]). Si no se
+/// aplica a todos los turnos, quien entra desde el cambio de turno no descansa.
 int breakMinutesFor({required int startMin, required int endMin}) {
-  if (serviceAxisMinute(startMin) >= serviceAxisMinute(Schedule.peakMin)) {
+  final rules = venueSetup.value.rules;
+  if (!rules.breakAllShifts &&
+      serviceAxisMinute(startMin) >= serviceAxisMinute(Schedule.peakMin)) {
     return 0;
   }
-  final duration = shiftDurationMinutes(startMin, endMin);
-  if (duration > 8 * 60) return 40;
-  if (duration > 6 * 60) return 25;
-  return 0;
+  return rules.breakFor(shiftDurationMinutes(startMin, endMin));
 }
 
 /// Minutos efectivamente trabajados, descontando el descanso.
@@ -556,6 +561,7 @@ class ShiftPlanConfig {
         openingStart: Schedule.openMin,
         openingEnd: Schedule.peakMin,
         closingEnd: Schedule.closeMin,
+        allowFullShifts: venueSetup.value.rules.allowFullShifts,
       );
 
   FloorMinimums minimumsFor(Floor floor) => minimums[floor] ?? floor.minimums;

@@ -6,7 +6,7 @@
 // cliente privilegiado, limitado siempre a las personas de ese equipo.
 //
 // Acciones:
-//   create     { email, name, surname, password?, role?, floor?, job_position?,
+//   create     { email, name, surname, password, role?, floor?, job_position?,
 //                active?, opener?, working_days? }
 //   update     { id, email, name, surname, password?, role?, floor?, job_position?,
 //                active?, opener?, working_days? }
@@ -209,7 +209,7 @@ Deno.serve(async (req) => {
           return json({ error: 'El nombre es obligatorio.' }, 400);
         }
 
-        const password = payload.password?.trim() || 'favorita';
+        const password = payload.password?.trim() ?? '';
         if (password.length < 6) {
           return json(
             { error: 'La contraseña debe tener al menos 6 caracteres.' },

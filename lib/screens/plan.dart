@@ -329,8 +329,8 @@ class _PlanScreenState extends State<PlanScreen> {
         ),
         if (!_canEditMount) ...[
           const SizedBox(height: AppSpacing.xs),
-          const MutedText(
-              'El manteni marca el montaje; aquí se actualiza solo.'),
+          MutedText('${JobPosition.manteni.label} marca el montaje; aquí se '
+              'actualiza solo.'),
         ],
         const SizedBox(height: AppSpacing.sm),
         Card(

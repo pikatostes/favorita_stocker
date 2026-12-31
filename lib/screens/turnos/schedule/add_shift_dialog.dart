@@ -73,7 +73,8 @@ class _AddShiftDialogState extends State<AddShiftDialog> {
       return blocked('Sin puesto asignado');
     }
     if (user.isMaintenance && _floor != Floor.main) {
-      return blocked('Manteni trabaja siempre en ${Floor.main.label}');
+      return blocked(
+          '${JobPosition.manteni.label} trabaja siempre en ${Floor.main.label}');
     }
     final own = [
       for (final shift in widget.dayShifts)

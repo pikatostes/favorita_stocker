@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'db.dart';
 import 'models.dart';
 import 'schedule.dart';
-import 'shifts.dart';
+import 'venue_setup.dart';
 
 /// Previsión en dos pasos:
 ///
@@ -15,13 +15,13 @@ import 'shifts.dart';
 ///    Ej.: si el año pasado en Navidad se gastó el doble que en octubre, la
 ///    previsión de Navidad será ~2x la base de octubre. Usa hasta 2 años.
 ///
-/// Por último se añade un margen de seguridad.
+/// Por último se añade el margen de seguridad del local
+/// ([VenueRules.forecastMargin]).
 ///
 /// Ampliaciones futuras: partidos/eventos, meteorología, stock sobrante...
 class Predictor {
   static const int maxNights = 8;
   static const double decay = 0.85;
-  static const double safetyMargin = 0.10;
   static const int seasonWindowDays = 21; // ±3 semanas alrededor de la fecha
   static const int minNightsInWindow = 2;
   static const double minRatio = 0.5, maxRatio = 2.0;
@@ -42,6 +42,7 @@ class Predictor {
       rawHistory: raw,
       products: products,
       openWeekdays: Schedule.openWeekdays,
+      margin: venueSetup.value.rules.forecastMargin,
     ));
   }
 
@@ -52,7 +53,9 @@ class Predictor {
     required Map<DateTime, Map<int, int>> history,
     required List<Product> products,
     Set<int>? openWeekdays,
+    int? margin,
   }) {
+    final factor = 1 + (margin ?? venueSetup.value.rules.forecastMargin) / 100;
     // 1) Noches base
     final usualDay =
         (openWeekdays ?? Schedule.openWeekdays).contains(target.weekday);
@@ -97,7 +100,7 @@ class Predictor {
       }
       final baseAvg = sum / weights;
       final ratio = _seasonRatio(history, p.id!, target, refCenter);
-      final units = (baseAvg * ratio * (1 + safetyMargin)).ceil();
+      final units = (baseAvg * ratio * factor).ceil();
       if (units > 0) items.add(Forecast(p, units));
     }
     items.sort((a, b) => b.units.compareTo(a.units));
@@ -143,6 +146,7 @@ ForecastResult _forecastInBackground(
     Map<String, Map<int, int>> rawHistory,
     List<Product> products,
     Set<int> openWeekdays,
+    int margin,
   }) input,
 ) {
   final history = {
@@ -153,5 +157,6 @@ ForecastResult _forecastInBackground(
     history: history,
     products: input.products,
     openWeekdays: input.openWeekdays,
+    margin: input.margin,
   );
 }

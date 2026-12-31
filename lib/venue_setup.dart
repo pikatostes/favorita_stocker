@@ -166,7 +166,104 @@ class Floor {
   String toString() => 'Floor($db)';
 }
 
-/// Configuración de un establecimiento: plantas, horario y logotipo.
+/// Normas de trabajo de un establecimiento. Los valores por defecto son los de
+/// un local nuevo (los mismos que en la base de datos).
+class VenueRules {
+  /// Un turno de más de [breakShortAfter] minutos lleva [breakShort] de
+  /// descanso; de más de [breakLongAfter], [breakLong].
+  final int breakShortAfter;
+  final int breakShort;
+  final int breakLongAfter;
+  final int breakLong;
+
+  /// `false`: solo descansa quien entra antes del cambio de turno.
+  final bool breakAllShifts;
+
+  /// El horario puede generar turnos de apertura a cierre si falta gente.
+  final bool allowFullShifts;
+
+  /// Margen que se añade a la previsión, en %.
+  final int forecastMargin;
+
+  /// Cajas por debajo de las que se avisa de stock bajo; 0 = solo al agotarse.
+  /// Lo aplica el servidor (`notify_stock_levels`).
+  final int lowStockBoxes;
+
+  /// Nombre visible de los puestos por clave (`JobPosition.db`). Los que falten
+  /// usan el de la app.
+  final Map<String, String> positionNames;
+
+  const VenueRules({
+    this.breakShortAfter = 6 * 60,
+    this.breakShort = 25,
+    this.breakLongAfter = 8 * 60,
+    this.breakLong = 40,
+    this.breakAllShifts = false,
+    this.allowFullShifts = true,
+    this.forecastMargin = 10,
+    this.lowStockBoxes = 1,
+    this.positionNames = const {},
+  });
+
+  factory VenueRules.fromJson(Map<String, Object?> json) => VenueRules(
+        breakShortAfter: json['break_short_after'] as int,
+        breakShort: json['break_short'] as int,
+        breakLongAfter: json['break_long_after'] as int,
+        breakLong: json['break_long'] as int,
+        breakAllShifts: json['break_all_shifts'] == true,
+        allowFullShifts: json['allow_full_shifts'] == true,
+        forecastMargin: json['forecast_margin'] as int,
+        lowStockBoxes: json['low_stock_boxes'] as int,
+        positionNames: Map<String, String>.from(json['position_names'] as Map),
+      );
+
+  Map<String, Object?> toJson() => {
+        'break_short_after': breakShortAfter,
+        'break_short': breakShort,
+        'break_long_after': breakLongAfter,
+        'break_long': breakLong,
+        'break_all_shifts': breakAllShifts,
+        'allow_full_shifts': allowFullShifts,
+        'forecast_margin': forecastMargin,
+        'low_stock_boxes': lowStockBoxes,
+        'position_names': {
+          for (final key in positionNames.keys.toList()..sort())
+            key: positionNames[key],
+        },
+      };
+
+  VenueRules copyWith({
+    int? breakShortAfter,
+    int? breakShort,
+    int? breakLongAfter,
+    int? breakLong,
+    bool? breakAllShifts,
+    bool? allowFullShifts,
+    int? forecastMargin,
+    int? lowStockBoxes,
+    Map<String, String>? positionNames,
+  }) =>
+      VenueRules(
+        breakShortAfter: breakShortAfter ?? this.breakShortAfter,
+        breakShort: breakShort ?? this.breakShort,
+        breakLongAfter: breakLongAfter ?? this.breakLongAfter,
+        breakLong: breakLong ?? this.breakLong,
+        breakAllShifts: breakAllShifts ?? this.breakAllShifts,
+        allowFullShifts: allowFullShifts ?? this.allowFullShifts,
+        forecastMargin: forecastMargin ?? this.forecastMargin,
+        lowStockBoxes: lowStockBoxes ?? this.lowStockBoxes,
+        positionNames: positionNames ?? this.positionNames,
+      );
+
+  /// Descanso de un turno de [duration] minutos.
+  int breakFor(int duration) {
+    if (duration > breakLongAfter) return breakLong;
+    if (duration > breakShortAfter) return breakShort;
+    return 0;
+  }
+}
+
+/// Configuración de un establecimiento: plantas, horario, logotipo y normas.
 ///
 /// Llega con la cuenta (`own_profile_view.setup`). Las horas son minutos desde
 /// medianoche.
@@ -191,6 +288,8 @@ class VenueSetup {
   /// Todas las plantas, primero las que están en uso.
   final List<Floor> floors;
 
+  final VenueRules rules;
+
   VenueSetup({
     this.name,
     this.logoPath,
@@ -200,6 +299,7 @@ class VenueSetup {
     this.closeMin = 4 * 60,
     this.dayStartMin = 16 * 60,
     this.floors = const [Floor.plantaBaja, Floor.karaoke, Floor.terraza],
+    this.rules = const VenueRules(),
   });
 
   factory VenueSetup.fromJson(Map<String, Object?> json, {String? name}) =>
@@ -215,16 +315,25 @@ class VenueSetup {
           for (final floor in json['floors'] as List)
             Floor.fromJson(Map<String, Object?>.from(floor as Map)),
         ],
+        // Falta mientras no se aplique la migración 0033.
+        rules: json['rules'] is Map
+            ? VenueRules.fromJson(
+                Map<String, Object?>.from(json['rules'] as Map),
+              )
+            : const VenueRules(),
       );
 
-  /// Lo que guarda `save_establishment_setup`: las plantas en uso, en orden.
+  /// Lo que guarda `save_establishment_config`. Solo las plantas en uso, en
+  /// orden.
   Map<String, Object?> toJson() => {
+        'name': name,
         'open_weekdays': openWeekdays.toList()..sort(),
         'open_min': openMin,
         'change_min': changeMin,
         'close_min': closeMin,
         'day_start_min': dayStartMin,
         'floors': [for (final floor in openFloors) floor.toJson()],
+        'rules': rules.toJson(),
       };
 
   late final List<Floor> openFloors = List.unmodifiable(
@@ -255,7 +364,6 @@ class VenueSetup {
   }
 
   late final String _signature = jsonEncode([
-    name,
     logoPath,
     toJson(),
     for (final floor in floors) floor.toJson(),

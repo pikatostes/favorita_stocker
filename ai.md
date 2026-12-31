@@ -10,7 +10,7 @@
 `stock_bar` (repo `favorita_stocker`) es una app **Flutter** para locales de
 hostelería. Nació para La Favorita y ahora admite varios **establecimientos**,
 cada uno con su dueño, su equipo y sus datos, sus plantas, su horario
-y su logotipo (§6.2). Los puestos de trabajo son un catálogo fijo común. Sirve para registrar el consumo de cada noche, **prever** qué reponer y **montar cajas/viajes**.
+y su logotipo (§6.2). Los puestos de trabajo son un catálogo fijo común, con nombre propio por local. Sirve para registrar el consumo de cada noche, **prever** qué reponer y **montar cajas/viajes**.
 
 - **Todo el código y los comentarios están en español.** Respeta ese idioma en
   comentarios, textos de UI, nombres de dominio y mensajes de error.
@@ -145,7 +145,7 @@ lib/
       calendario.dart    "Calendario": mes, días trabajados, excepciones, detalle del día y previsión.
       inventario.dart    "Inventario": catálogo con stock general o propio de una planta (selector), alta/edición, ajuste manual y eliminación desde el menú de kebab.
       product_form_dialog.dart Diálogo y carga de opciones para alta/edición de producto.
-    venue_setup.dart     "Configurar local": logotipo, horario y plantas (admin).
+    venue_setup.dart     Configuración del local (Admin → Configuración y Cuenta → Configurar local).
   widgets/
     app_ui.dart          Componentes compartidos: AppSectionCard, MutedText, WarningLine, AppErrorState, AppStatsRow, snack y confirmación.
     shift_ui.dart        floorIcon, ShiftStatusChip y FloorShiftTabs (pestañas por planta).
@@ -265,9 +265,11 @@ dispositivos). El resto de tablas de datos llevan `establishment_id`.
 **Configuración del local (migración 0032).** `establishment` guarda
 `open_weekdays`, `open_min`, `change_min`, `close_min`, `day_start_min` (antes
 de esa hora, todo es de la jornada anterior) y `logo_path` (bucket `logos`, o
-`asset:` si va dentro de la app). `floor` son sus plantas. Todo se cambia con
-`save_establishment_setup(setup)` y `set_establishment_logo(path)`; no hay
-escritura directa.
+`asset:` si va dentro de la app). `floor` son sus plantas. La migración 0033
+añade sus normas (`VenueRules`): descansos (`break_*`), `allow_full_shifts`,
+`forecast_margin`, `low_stock_boxes` y `position_names`. Todo se cambia con
+`save_establishment_config(setup)` y `set_establishment_logo(path)`; no hay
+escritura directa. Una norma nueva de un local va aquí, no como constante.
 
 Al añadir una tabla o una RPC:
 - Tabla: `establishment_id` NOT NULL con `default current_establishment_id()`,
@@ -414,7 +416,7 @@ Al añadir una tabla o una RPC:
   activo. No deja cambiar nombre, email ni contraseña de quien es dueño de un
   local o está en varios, y la baja solo afecta a ese equipo. Comprueba
   que quien llama es admin activo y usa la clave secreta, que nunca sale del
-  servidor. Contraseña temporal por defecto: `favorita`.
+  servidor. La contraseña temporal es obligatoria: la escribe el administrador.
 
 ### 6.5 Autenticación
 - `authenticate()` = `signInWithPassword` + perfil por `auth_id`; si el perfil
@@ -454,7 +456,7 @@ existentes.
    decaimiento `decay=0.85`; si el objetivo es un día habitual de apertura, solo las de ese día; si no hay, cualquiera).
 2. **Temporada**: factor que compara la época del objetivo con la época de las noches
    base en años anteriores (±21 días, mínimo 2 noches por ventana, ratio acotado a [0.5, 2.0]).
-3. **Margen** de seguridad `+10%`, redondeo hacia arriba.
+3. **Margen** de seguridad del local (`forecastMargin`, 10 % por defecto), redondeo hacia arriba.
 Devuelve items ordenados de mayor a menor. Ampliaciones futuras previstas:
 eventos, meteorología, stock sobrante.
 
@@ -496,8 +498,8 @@ montar cajas según ella.
   cuando hace falta cubrir ambos tramos. El generador crea un turno por empleado
   y noche (no crea turnos partidos). La asignación manual desde Horario sí
   permite que una misma persona tenga varios turnos en la noche si no se solapan.
-- **Descanso** solo si se entra antes del cambio de turno del local: >8 h → 40 min; >6 h →
-  25 min. Se guarda en `shift.break_min` y no se cuenta como trabajado.
+- **Descanso** según `VenueRules`. Por defecto, solo si se entra antes del
+  cambio de turno del local: >8 h → 40 min; >6 h → 25 min. Se guarda en `shift.break_min` y no se cuenta como trabajado.
 - **Plantas que entran más tarde**: con `lateFloors` (activo por defecto), una
   planta empieza directamente en el segundo tramo (`openingEnd`) los días de su
   `lateWeekdays` (la terraza de La Favorita, los viernes).

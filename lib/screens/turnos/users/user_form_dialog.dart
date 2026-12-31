@@ -202,7 +202,8 @@ class _UserFormDialogState extends State<UserFormDialog> {
                 decoration: InputDecoration(
                   labelText: 'Planta habitual',
                   helperText: _isMaintenance
-                      ? 'Manteni trabaja siempre en ${Floor.main.label}.'
+                      ? '${JobPosition.manteni.label} trabaja siempre en '
+                          '${Floor.main.label}.'
                       : null,
                 ),
                 items: [

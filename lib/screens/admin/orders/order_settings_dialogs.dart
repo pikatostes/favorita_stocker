@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../app_design.dart';
 import '../../../db.dart';
+import '../../../models.dart';
 import '../../../orders.dart';
 import '../../../widgets/app_ui.dart';
 
@@ -46,6 +47,36 @@ Future<void> showMeasuresDialog(BuildContext context) => showDialog<void>(
       ),
     );
 
+/// Abre la gestión de tipos de caja: unidades y cuántas caben en un viaje.
+Future<void> showBoxTypesDialog(BuildContext context) => showDialog<void>(
+      context: context,
+      builder: (_) => _ManageDialog<CrateType>(
+        title: 'Tipos de caja',
+        emptyMessage: 'Todavía no hay tipos de caja.',
+        addLabel: 'Nueva caja',
+        table: 'box_type',
+        deleteMessage: 'Solo se puede eliminar si ningún producto la usa, ni '
+            'siquiera uno ya eliminado.',
+        // La de botellas es fija: se cuenta de una en una y no se monta.
+        load: () async => [
+          for (final box in await Db.i.boxTypes())
+            if (!box.isBottle) box,
+        ],
+        nameOf: (box) => box.name,
+        detailOf: (box) =>
+            '${unitsLabel(box.units)} · ${box.trip} por viaje · tamaño '
+            '${formatMeasure(box.size)}',
+        onEdit: (context, box, _) async {
+          final result = await showDialog<CrateType>(
+            context: context,
+            builder: (_) => BoxTypeFormDialog(box: box),
+          );
+          if (result != null) await Db.i.saveBoxType(result);
+        },
+        onDelete: (box) => Db.i.deleteBoxType(box.id!),
+      ),
+    );
+
 /// «1 unidad», «24 unidades».
 String unitsLabel(int units) => '$units ${units == 1 ? 'unidad' : 'unidades'}';
 
@@ -74,6 +105,7 @@ class _ManageDialog<T> extends StatefulWidget {
   final Future<void> Function(BuildContext context, T? item, List<T> all)
       onEdit;
   final Future<void> Function(T item) onDelete;
+  final String deleteMessage;
 
   const _ManageDialog({
     required this.title,
@@ -85,6 +117,7 @@ class _ManageDialog<T> extends StatefulWidget {
     required this.detailOf,
     required this.onEdit,
     required this.onDelete,
+    this.deleteMessage = 'Los pedidos ya hechos no cambian.',
   });
 
   @override
@@ -130,7 +163,7 @@ class _ManageDialogState<T> extends State<_ManageDialog<T>> {
     final ok = await showConfirmDialog(
       context,
       title: '¿Eliminar ${widget.nameOf(item)}?',
-      message: 'Los pedidos ya hechos no cambian.',
+      message: widget.deleteMessage,
       confirmLabel: 'Eliminar',
     );
     if (ok && mounted) await _run(() => widget.onDelete(item));
@@ -199,6 +232,139 @@ class _ManageDialogState<T> extends State<_ManageDialog<T>> {
             ],
           );
         },
+      );
+}
+
+/// Alta o edición de un tipo de caja.
+class BoxTypeFormDialog extends StatefulWidget {
+  final CrateType? box;
+
+  const BoxTypeFormDialog({super.key, this.box});
+
+  @override
+  State<BoxTypeFormDialog> createState() => _BoxTypeFormDialogState();
+}
+
+class _BoxTypeFormDialogState extends State<BoxTypeFormDialog> {
+  late final CrateType _box = widget.box ?? const CrateType('', 24, 1, 1, 1, 5);
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: _box.name);
+  late final _units = TextEditingController(text: '${_box.units}');
+  late final _trip = TextEditingController(text: '${_box.trip}');
+  late final _size = TextEditingController(text: formatMeasure(_box.size));
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _units.dispose();
+    _trip.dispose();
+    _size.dispose();
+    super.dispose();
+  }
+
+  static double? _decimal(String? value) =>
+      double.tryParse((value ?? '').trim().replaceAll(',', '.'));
+
+  void _save() {
+    if (!_form.currentState!.validate()) return;
+    Navigator.pop(
+      context,
+      _box.copyWith(
+        name: _name.text.trim(),
+        units: int.parse(_units.text),
+        trip: int.parse(_trip.text),
+        size: _decimal(_size.text),
+      ),
+    );
+  }
+
+  Widget _integer(
+    String key,
+    TextEditingController controller,
+    String label,
+    String helper,
+  ) =>
+      TextFormField(
+        key: ValueKey(key),
+        controller: controller,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(3),
+        ],
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: helper,
+          helperMaxLines: 3,
+        ),
+        validator: (value) => (int.tryParse(value ?? '') ?? 0) < 1
+            ? 'Debe ser al menos 1.'
+            : null,
+      );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(
+          widget.box == null ? 'Nuevo tipo de caja' : 'Editar tipo de caja',
+        ),
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(
+            child: Form(
+              key: _form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: AppSpacing.sm),
+                  TextFormField(
+                    key: const ValueKey('box-name'),
+                    controller: _name,
+                    maxLength: 60,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre',
+                      counterText: '',
+                    ),
+                    validator: (value) => (value ?? '').trim().isEmpty
+                        ? 'El nombre es obligatorio.'
+                        : null,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _integer('box-units', _units, 'Unidades por caja',
+                      'Cuántas botellas caben.'),
+                  const SizedBox(height: AppSpacing.md),
+                  _integer('box-trip', _trip, 'Cajas por viaje',
+                      'Cuántas de este tipo caben en el carro.'),
+                  const SizedBox(height: AppSpacing.md),
+                  TextFormField(
+                    key: const ValueKey('box-size'),
+                    controller: _size,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Tamaño',
+                      helperText: 'Para mezclar: una botella cabe en cajas de '
+                          'su tamaño o mayores.',
+                      helperMaxLines: 3,
+                    ),
+                    validator: (value) {
+                      final size = _decimal(value);
+                      return size == null || !size.isFinite || size <= 0
+                          ? 'Debe ser mayor que 0.'
+                          : null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(onPressed: _save, child: const Text('Guardar')),
+        ],
       );
 }
 

@@ -70,7 +70,7 @@ void main() {
       await tester.ensureVisible(role);
       await tester.tap(role);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(MenuItemButton, 'Manteni'));
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Mantenimiento'));
       await tester.pumpAndSettle();
       expect(find.text('Completadas 1'), findsOneWidget);
       expect(find.text('Tarea 2'), findsNothing);

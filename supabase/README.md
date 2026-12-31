@@ -78,6 +78,12 @@ Después, en el mismo orden por nombre de archivo:
   `save_establishment_setup` y `set_establishment_logo`. Los locales que ya
   existen conservan sus tres plantas y su horario. Ejecútala **entera** y antes
   de publicar la app; después vuelve a desplegar `admin-users`.
+- `20261231000200_establishment_rules.sql` — normas de cada establecimiento:
+  descansos, turnos completos, margen de previsión, umbral de stock bajo y
+  nombres de los puestos, con la RPC `save_establishment_config`. Ejecútala
+  **entera** y antes de publicar la app: sin ella no se puede guardar la
+  configuración. Después vuelve a desplegar `admin-users`, que ya no pone la
+  contraseña `favorita` cuando falta.
 
 ### Pasar una instalación existente a varios establecimientos
 

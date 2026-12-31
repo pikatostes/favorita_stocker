@@ -72,7 +72,7 @@ void main() {
       _user(floor: Floor.terraza, position: JobPosition.camarero),
     );
 
-    await _pick<JobPosition>(tester, 'Manteni');
+    await _pick<JobPosition>(tester, 'Mantenimiento');
     await _save(tester);
 
     final saved = results.single!.user;

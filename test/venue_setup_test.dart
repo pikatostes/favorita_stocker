@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_bar/models.dart';
+import 'package:stock_bar/prediction.dart';
 import 'package:stock_bar/schedule.dart';
+import 'package:stock_bar/screens/admin/orders/order_settings_dialogs.dart';
 import 'package:stock_bar/screens/turnos/schedule/plan_config_dialog.dart';
 import 'package:stock_bar/screens/venue_setup.dart';
 import 'package:stock_bar/shifts.dart';
@@ -160,17 +162,24 @@ void main() {
   });
 
   group('pantalla de configuración', () {
-    Future<List<VenueSetup>> open(WidgetTester tester, {Size? size}) async {
-      tester.view.physicalSize = size ?? const Size(800, 2000);
+    Future<List<VenueSetup>> open(
+      WidgetTester tester, {
+      Size? size,
+      String? error = 'error de prueba', // Se queda en la pantalla.
+      bool embedded = false,
+    }) async {
+      tester.view.physicalSize = size ?? const Size(800, 3600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final saved = <VenueSetup>[];
       await tester.pumpWidget(
         MaterialApp(
           home: VenueSetupScreen(
+            embedded: embedded,
             save: (setup) async {
               saved.add(setup);
-              return 'error de prueba'; // Se queda en la pantalla.
+              if (error == null) venueSetup.value = setup;
+              return error;
             },
           ),
         ),
@@ -180,7 +189,7 @@ void main() {
     }
 
     Future<void> save(WidgetTester tester) async {
-      await tester.tap(find.text('Guardar horario y plantas'));
+      await tester.tap(find.text('Guardar cambios'));
       await tester.pumpAndSettle();
     }
 
@@ -222,14 +231,13 @@ void main() {
 
     testWidgets('no deja sin días ni sin plantas y cabe en un móvil',
         (tester) async {
-      await open(tester, size: const Size(320, 2400));
+      await open(tester, size: const Size(320, 4200));
       for (var day = 1; day <= 5; day++) {
         await tester.tap(find.byKey(ValueKey('open-day-$day')));
       }
       await tester.pumpAndSettle();
       expect(find.text('Elige al menos un día de apertura.'), findsOneWidget);
-      final button =
-          find.widgetWithText(FilledButton, 'Guardar horario y plantas');
+      final button = find.widgetWithText(FilledButton, 'Guardar cambios');
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
       await tester.tap(find.byTooltip('Quitar Patio'));
       await tester.pumpAndSettle();
@@ -240,6 +248,136 @@ void main() {
       await tester.tap(find.text('Sala'));
       await tester.pumpAndSettle();
       expect(find.text('Editar planta'), findsOneWidget);
+    });
+
+    testWidgets('cambia las normas del local desde Admin', (tester) async {
+      final saved = await open(tester, error: null, embedded: true);
+      final button = find.widgetWithText(FilledButton, 'Guardar cambios');
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(find.byType(AppBar), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('venue-name')), '');
+      await tester.pump();
+      expect(find.text('El nombre es obligatorio.'), findsOneWidget);
+      await tester.enterText(
+          find.byKey(const ValueKey('venue-name')), 'Café Luna');
+      for (final key in [
+        'break-short-Más',
+        'break-long-after-Menos',
+        'forecast-margin-Más',
+        'low-stock-Menos',
+      ]) {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pump();
+      }
+      await tester.tap(find.text('Turnos completos'));
+      await tester.enterText(
+          find.byKey(const ValueKey('position-manteni')), 'Almacén');
+      await tester.pump();
+      await save(tester);
+
+      expect(saved.single.name, 'Café Luna');
+      expect(saved.single.rules.toJson(), {
+        'break_short_after': 360,
+        'break_short': 30,
+        'break_long_after': 450,
+        'break_long': 40,
+        'break_all_shifts': false,
+        'allow_full_shifts': false,
+        'forecast_margin': 15,
+        'low_stock_boxes': 0,
+        'position_names': {'manteni': 'Almacén'},
+      });
+      // Sigue en la pestaña, sin nada pendiente.
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(JobPosition.manteni.label, 'Almacén');
+    });
+
+    testWidgets('un cambio de otro administrador no pisa lo que se edita',
+        (tester) async {
+      await open(tester, embedded: true);
+      VenueSetup named(String name) => VenueSetup.fromJson({
+            ..._cafe().toJson(),
+            'logo_path': null,
+          }, name: name);
+      venueSetup.value = named('Café Mar');
+      await tester.pump();
+      expect(find.widgetWithText(TextField, 'Café Mar'), findsOneWidget);
+      await tester.enterText(
+          find.byKey(const ValueKey('venue-name')), 'Café Río');
+      venueSetup.value = named('Café Sur');
+      await tester.pump();
+      expect(find.widgetWithText(TextField, 'Café Río'), findsOneWidget);
+    });
+  });
+
+  testWidgets('el tipo de caja valida y conserva el resto de medidas',
+      (tester) async {
+    CrateType? result;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => result = await showDialog<CrateType>(
+            context: context,
+            builder: (_) => const BoxTypeFormDialog(
+              box: CrateType('Cola', 24, 1, 0.5, 3, 6, id: 7),
+            ),
+          ),
+          child: const Text('abrir'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('box-trip')), '0');
+    await tester.enterText(find.byKey(const ValueKey('box-size')), '1,5');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Debe ser al menos 1.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('box-trip')), '8');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect((result!.id, result!.trip, result!.size), (7, 8, 1.5));
+    expect((result!.height, result!.format), (0.5, 3));
+  });
+
+  group('normas', () {
+    void use(VenueRules rules) => venueSetup.value = VenueSetup(rules: rules);
+
+    test('descansos por duración y turno', () {
+      use(const VenueRules());
+      int rest(int start, int end) =>
+          breakMinutesFor(startMin: start * 60, endMin: end * 60);
+      expect([rest(16, 22), rest(16, 23), rest(16, 4), rest(21, 4)],
+          [0, 25, 40, 0]);
+      use(const VenueRules(
+          breakShortAfter: 300, breakShort: 15, breakAllShifts: true));
+      expect([rest(16, 22), rest(21, 4)], [15, 15]);
+    });
+
+    test('la previsión usa el margen del local', () {
+      final product = Product(id: 1, name: 'Agua');
+      int forecast() => Predictor.calculate(
+            target: DateTime(2026, 6, 26),
+            products: [product],
+            history: {
+              DateTime(2026, 6, 19): {1: 100},
+            },
+          ).items.single.units;
+      use(const VenueRules(forecastMargin: 0));
+      expect(forecast(), 100);
+      use(const VenueRules(forecastMargin: 50));
+      expect(forecast(), 150);
+    });
+
+    test('sin turnos completos no se proponen al generar', () {
+      use(const VenueRules(allowFullShifts: false));
+      expect(ShiftPlanConfig.forVenue().allowFullShifts, isFalse);
+    });
+
+    test('una base sin la migración usa los valores por defecto', () {
+      final json = {..._cafe().toJson(), 'logo_path': null}..remove('rules');
+      expect(VenueSetup.fromJson(json).rules.toJson(),
+          const VenueRules().toJson());
     });
   });
 }

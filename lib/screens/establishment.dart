@@ -194,7 +194,7 @@ class _EstablishmentCardState extends State<EstablishmentCard> {
         ListTile(
           leading: const Icon(Icons.tune),
           title: const Text('Configurar local'),
-          subtitle: const Text('Plantas, horario y logotipo'),
+          subtitle: const Text('Horario, plantas, turnos y stock'),
           trailing: const Icon(Icons.chevron_right),
           enabled: !_busy,
           onTap: () => Navigator.push(

@@ -104,12 +104,12 @@ void main() {
       (tester) async {
     final results = await _open(tester, _shift(floor: Floor.terraza));
 
-    await _pick<JobPosition>(tester, 'Manteni');
+    await _pick<JobPosition>(tester, 'Mantenimiento');
     await _save(tester);
 
     final saved = results.single!;
     expect(saved.position, JobPosition.manteni);
-    expect(saved.positionName, 'Manteni');
+    expect(saved.positionName, 'Mantenimiento');
     expect(saved.floor, Floor.plantaBaja);
   });
 

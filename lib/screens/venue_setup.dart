@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
@@ -12,17 +14,21 @@ import '../widgets/app_logo.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/quantity_stepper.dart';
 import '../widgets/shift_ui.dart';
+import 'admin/orders/order_settings_dialogs.dart';
 
 /// Guarda la configuración y devuelve el error, o `null`. Se sustituye en los
 /// tests.
 typedef VenueSetupSaver = Future<String?> Function(VenueSetup setup);
 
-/// Configuración del establecimiento activo (solo administradores): logotipo,
-/// días y horas de apertura y plantas.
+/// Configuración del establecimiento activo (solo administradores): nombre,
+/// logotipo, horario, plantas, normas de los turnos, stock y puestos.
 class VenueSetupScreen extends StatefulWidget {
   final VenueSetupSaver? save;
 
-  const VenueSetupScreen({super.key, this.save});
+  /// Dentro de la pestaña de Admin: sin barra propia y sin cerrarse al guardar.
+  final bool embedded;
+
+  const VenueSetupScreen({super.key, this.save, this.embedded = false});
 
   @override
   State<VenueSetupScreen> createState() => _VenueSetupScreenState();
@@ -33,20 +39,75 @@ class VenueSetupScreen extends StatefulWidget {
 typedef _Draft = ({int id, Floor floor});
 
 class _VenueSetupScreenState extends State<VenueSetupScreen> {
-  final VenueSetup _initial = venueSetup.value;
-  late final Set<int> _weekdays = {..._initial.openWeekdays};
-  late int _open = _initial.openMin;
-  late int _change = _initial.changeMin;
-  late int _close = _initial.closeMin;
-  late int _dayStart = _initial.dayStartMin;
+  late VenueSetup _initial;
+  late Set<int> _weekdays;
+  late int _open;
+  late int _change;
+  late int _close;
+  late int _dayStart;
+  late List<_Draft> _floors;
+  late VenueRules _rules;
   int _nextId = 0;
-  late final List<_Draft> _floors = [
-    for (final floor in _initial.openFloors) (id: _nextId++, floor: floor),
-  ];
+  final _name = TextEditingController();
+  final Map<JobPosition, TextEditingController> _positions = {
+    for (final position in JobPosition.values)
+      position: TextEditingController(),
+  };
   bool _busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    venueSetup.addListener(_onSetupChanged);
+  }
+
+  @override
+  void dispose() {
+    venueSetup.removeListener(_onSetupChanged);
+    _name.dispose();
+    for (final controller in _positions.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Rellena el formulario con lo que hay guardado.
+  void _load() {
+    final setup = _initial = venueSetup.value;
+    _weekdays = {...setup.openWeekdays};
+    _open = setup.openMin;
+    _change = setup.changeMin;
+    _close = setup.closeMin;
+    _dayStart = setup.dayStartMin;
+    _floors = [
+      for (final floor in setup.openFloors) (id: _nextId++, floor: floor),
+    ];
+    _rules = setup.rules;
+    _name.text = setup.name ?? '';
+    for (final MapEntry(key: position, value: controller)
+        in _positions.entries) {
+      controller.text = setup.rules.positionNames[position.db] ?? '';
+    }
+  }
+
+  /// Otro administrador ha guardado cambios: se muestran, salvo que haya algo
+  /// a medio editar aquí.
+  void _onSetupChanged() {
+    if (!mounted || _busy) return;
+    setState(() {
+      if (!_dirty) _load();
+    });
+  }
+
+  bool get _dirty =>
+      jsonEncode(_draft.toJson()) != jsonEncode(_initial.toJson());
+
+  String? get _nameError =>
+      _name.text.trim().isEmpty ? 'El nombre es obligatorio.' : null;
+
   VenueSetup get _draft => VenueSetup(
-        name: _initial.name,
+        name: _name.text.trim(),
         logoPath: _initial.logoPath,
         openWeekdays: _weekdays,
         openMin: _open,
@@ -54,6 +115,14 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
         closeMin: _close,
         dayStartMin: _dayStart,
         floors: [for (final item in _floors) item.floor],
+        rules: _rules.copyWith(
+          positionNames: {
+            for (final MapEntry(key: position, value: controller)
+                in _positions.entries)
+              if (controller.text.trim().isNotEmpty)
+                position.db: controller.text.trim(),
+          },
+        ),
       );
 
   Future<void> _pickTime(int current, ValueChanged<int> apply) async {
@@ -129,13 +198,17 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
           () => Db.i.saveVenueSetup(draft),
         ));
     if (!mounted) return;
-    setState(() => _busy = false);
+    setState(() {
+      _busy = false;
+      // Las plantas nuevas ya tienen clave.
+      if (error == null) _load();
+    });
     showAppSnack(
       context,
       error ?? 'Configuración guardada.',
       tone: error == null ? AppTone.success : AppTone.danger,
     );
-    if (error == null) Navigator.pop(context);
+    if (error == null && !widget.embedded) Navigator.pop(context);
   }
 
   Future<void> _changeLogo({required bool remove}) async {
@@ -214,10 +287,219 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
         onTap: _busy ? null : () => _pickTime(value, apply),
       );
 
-  Widget _logoCard() => AppSectionCard(
-        icon: Icons.image_outlined,
-        title: 'Logotipo',
+  /// Fila con un valor que sube y baja de [step] en [step].
+  Widget _amountTile(
+    String key,
+    String title, {
+    String? subtitle,
+    required int value,
+    required String Function(int value) format,
+    required int min,
+    required int max,
+    int step = 1,
+    required ValueChanged<int> apply,
+  }) {
+    Widget button(IconData icon, String tooltip, int next) => IconButton(
+          key: ValueKey('$key-$tooltip'),
+          tooltip: '$tooltip: $title',
+          icon: Icon(icon),
+          onPressed: _busy || next < min || next > max
+              ? null
+              : () => setState(() => apply(next)),
+        );
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
+          button(Icons.remove, 'Menos', value - step),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48),
+            child: Text(
+              format(value),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          button(Icons.add, 'Más', value + step),
+        ],
+      ),
+    );
+  }
+
+  Widget _switchTile(
+    String title,
+    String subtitle,
+    bool value,
+    ValueChanged<bool> apply,
+  ) =>
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: Text(subtitle),
+        value: value,
+        onChanged: _busy ? null : (on) => setState(() => apply(on)),
+      );
+
+  Widget _shiftsCard() => AppSectionCard(
+        icon: Icons.free_breakfast_outlined,
+        title: 'Turnos y descansos',
+        children: [
+          _switchTile(
+            'Turnos completos',
+            'Si falta gente, el horario puede poner a una persona de apertura '
+                'a cierre.',
+            _rules.allowFullShifts,
+            (on) => _rules = _rules.copyWith(allowFullShifts: on),
+          ),
+          _switchTile(
+            'Descanso en todos los turnos',
+            'Si no, solo descansa quien entra antes del cambio de turno.',
+            _rules.breakAllShifts,
+            (on) => _rules = _rules.copyWith(breakAllShifts: on),
+          ),
+          const Divider(),
+          _amountTile(
+            'break-short-after',
+            'Turno largo: más de',
+            value: _rules.breakShortAfter,
+            format: formatHours,
+            min: 0,
+            max: _rules.breakLongAfter - 30,
+            step: 30,
+            apply: (v) => _rules = _rules.copyWith(breakShortAfter: v),
+          ),
+          _amountTile(
+            'break-short',
+            'Su descanso',
+            value: _rules.breakShort,
+            format: formatHours,
+            min: 0,
+            max: 180,
+            step: 5,
+            apply: (v) => _rules = _rules.copyWith(breakShort: v),
+          ),
+          const Divider(),
+          _amountTile(
+            'break-long-after',
+            'Turno muy largo: más de',
+            value: _rules.breakLongAfter,
+            format: formatHours,
+            min: _rules.breakShortAfter + 30,
+            max: 24 * 60,
+            step: 30,
+            apply: (v) => _rules = _rules.copyWith(breakLongAfter: v),
+          ),
+          _amountTile(
+            'break-long',
+            'Su descanso',
+            value: _rules.breakLong,
+            format: formatHours,
+            min: 0,
+            max: 180,
+            step: 5,
+            apply: (v) => _rules = _rules.copyWith(breakLong: v),
+          ),
+          const MutedText('El descanso se resta de las horas trabajadas. Los '
+              'turnos ya creados conservan el suyo.'),
+        ],
+      );
+
+  Widget _stockCard() => AppSectionCard(
+        icon: Icons.inventory_2_outlined,
+        title: 'Stock y previsión',
+        children: [
+          _amountTile(
+            'forecast-margin',
+            'Margen de la previsión',
+            subtitle: 'Se añade a lo que se espera gastar.',
+            value: _rules.forecastMargin,
+            format: (v) => '$v %',
+            min: 0,
+            max: 100,
+            step: 5,
+            apply: (v) => _rules = _rules.copyWith(forecastMargin: v),
+          ),
+          _amountTile(
+            'low-stock',
+            'Aviso de stock bajo',
+            subtitle: _rules.lowStockBoxes == 0
+                ? 'Solo se avisa cuando un producto se agota.'
+                : 'Avisa cuando queda menos de esta cantidad de cajas (o de '
+                    'botellas, en alcohol) en el stock general.',
+            value: _rules.lowStockBoxes,
+            format: (v) => '$v',
+            min: 0,
+            max: 50,
+            apply: (v) => _rules = _rules.copyWith(lowStockBoxes: v),
+          ),
+          const Divider(),
+          _linkTile(
+            'Tipos de caja',
+            'Unidades por caja y cuántas caben en un viaje.',
+            () => showBoxTypesDialog(context),
+          ),
+          _linkTile(
+            'Unidades de medida',
+            'Las que se usan en los pedidos.',
+            () => showMeasuresDialog(context),
+          ),
+          const MutedText('Las cajas y las unidades se guardan al momento.'),
+        ],
+      );
+
+  Widget _linkTile(String title, String subtitle, VoidCallback onTap) =>
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _busy ? null : onTap,
+      );
+
+  Widget _positionsCard() => AppSectionCard(
+        icon: Icons.badge_outlined,
+        title: 'Nombres de los puestos',
+        children: [
+          const MutedText('Cómo se llama cada puesto en tu local. Vacío se usa '
+              'el nombre general.'),
+          for (final MapEntry(key: position, value: controller)
+              in _positions.entries) ...[
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              key: ValueKey('position-${position.db}'),
+              controller: controller,
+              enabled: !_busy,
+              maxLength: 30,
+              decoration: InputDecoration(
+                labelText: position.defaultLabel,
+                counterText: '',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+        ],
+      );
+
+  Widget _identityCard() => AppSectionCard(
+        icon: Icons.storefront_outlined,
+        title: 'Nombre y logotipo',
+        children: [
+          TextField(
+            key: const ValueKey('venue-name'),
+            controller: _name,
+            enabled: !_busy,
+            maxLength: 80,
+            decoration: InputDecoration(
+              labelText: 'Nombre del local',
+              errorText: _nameError,
+              counterText: '',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: AppSpacing.lg),
           const AppLogo(height: 56),
           const SizedBox(height: AppSpacing.md),
           Wrap(
@@ -237,8 +519,8 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
-          const MutedText('Sin logotipo se muestra el nombre del local. '
-              'El cambio se aplica al momento.'),
+          const MutedText('Sin logotipo se muestra el nombre del local. El '
+              'logotipo se cambia al momento.'),
         ],
       );
 
@@ -358,8 +640,11 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final error = _draft.hoursError;
+    final canSave = !_busy && _dirty && error == null && _nameError == null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Configurar local')),
+      appBar: widget.embedded
+          ? null
+          : AppBar(title: const Text('Configurar local')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -370,20 +655,43 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_busy) const LinearProgressIndicator(),
-                  _logoCard(),
+                  _identityCard(),
                   const SizedBox(height: AppSpacing.lg),
                   _hoursCard(error),
                   const SizedBox(height: AppSpacing.lg),
                   _floorsCard(),
                   const SizedBox(height: AppSpacing.lg),
-                  FilledButton(
-                    onPressed: _busy || error != null ? null : _save,
-                    child: const Text('Guardar horario y plantas'),
-                  ),
+                  _shiftsCard(),
+                  const SizedBox(height: AppSpacing.lg),
+                  _stockCard(),
+                  const SizedBox(height: AppSpacing.lg),
+                  _positionsCard(),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+      // Siempre a la vista: la página es larga.
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.sm,
+          ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: canSave ? _save : null,
+                  child: const Text('Guardar cambios'),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
