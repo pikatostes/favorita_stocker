@@ -65,6 +65,28 @@ FontWeight _itemWeight(ThemeData theme, {required bool selected}) =>
         ? (selected ? FontWeight.w700 : FontWeight.w500)
         : (selected ? FontWeight.w800 : FontWeight.w600);
 
+/// Indica al contenido si el menú lateral ya muestra el logotipo del local,
+/// para no repetirlo en la barra superior.
+class AppVenueInSidebar extends InheritedWidget {
+  final bool visible;
+
+  const AppVenueInSidebar({
+    super.key,
+    required this.visible,
+    required super.child,
+  });
+
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AppVenueInSidebar>()
+          ?.visible ??
+      false;
+
+  @override
+  bool updateShouldNotify(AppVenueInSidebar oldWidget) =>
+      visible != oldWidget.visible;
+}
+
 /// Armazón común de la aplicación.
 ///
 /// - Menos de 600 px: barra inferior con cinco destinos e indicador claro.
@@ -127,7 +149,10 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
                   key: const ValueKey('app-navigation-content'),
                   child: SafeArea(
                     bottom: !bottomBar,
-                    child: widget.child,
+                    child: AppVenueInSidebar(
+                      visible: mode == AppNavigationMode.sidebar && _expanded,
+                      child: widget.child,
+                    ),
                   ),
                 ),
               ],

@@ -13,7 +13,17 @@ class AppLogo extends StatelessWidget {
   /// Alto total de la placa dentro de la barra superior.
   final double height;
 
-  const AppLogo({super.key, this.height = 36});
+  final AlignmentGeometry alignment;
+
+  /// Nombre a mostrar en vez del guardado, para la vista previa.
+  final String? name;
+
+  const AppLogo({
+    super.key,
+    this.height = 36,
+    this.alignment = Alignment.centerLeft,
+    this.name,
+  });
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<VenueSetup>(
@@ -23,7 +33,7 @@ class AppLogo extends StatelessWidget {
 
   Widget _build(BuildContext context, VenueSetup setup) {
     final legacy = context.legacyUi;
-    final label = setup.name ?? appName;
+    final label = this.name ?? setup.name ?? appName;
     final path = setup.logoPath;
     final name = Text(
       label,
@@ -59,7 +69,7 @@ class AppLogo extends StatelessWidget {
       );
     }
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: alignment,
       child: legacy
           ? logo
           : Container(
@@ -69,7 +79,8 @@ class AppLogo extends StatelessWidget {
                 color: AppColors.milkWhite,
                 borderRadius: BorderRadius.circular(AppRadii.sm),
                 border: Border.all(
-                  color: Theme.of(context).colorScheme.outlineVariant,
+                  color: Theme.of(context).colorScheme.shadow,
+                  width: AppCartoon.borderThin,
                 ),
               ),
               // `Align` con factor 1: centra el texto sin ensanchar la placa.

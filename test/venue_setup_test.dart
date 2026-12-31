@@ -241,10 +241,8 @@ void main() {
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
       await tester.tap(find.byTooltip('Quitar Patio'));
       await tester.pumpAndSettle();
-      final remove = find.ancestor(
-          of: find.byIcon(Icons.delete_outline),
-          matching: find.byType(IconButton));
-      expect(tester.widget<IconButton>(remove).onPressed, isNull);
+      // La principal no se puede quitar.
+      expect(find.byIcon(Icons.delete_outline), findsNothing);
       await tester.tap(find.text('Sala'));
       await tester.pumpAndSettle();
       expect(find.text('Editar planta'), findsOneWidget);
@@ -290,6 +288,99 @@ void main() {
       // Sigue en la pestaña, sin nada pendiente.
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
       expect(JobPosition.manteni.label, 'Almacén');
+    });
+
+    testWidgets('la barra dice qué falta por guardar y permite descartarlo',
+        (tester) async {
+      await open(tester, size: const Size(1400, 3600), embedded: true);
+      expect(find.text('Sin cambios pendientes'), findsOneWidget);
+      expect(find.text('Descartar'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('open-day-6')));
+      await tester.tap(find.byKey(const ValueKey('forecast-margin-Más')));
+      await tester.pump();
+      expect(find.text('15%'), findsOneWidget);
+      expect(
+        find.text('Horario de apertura · Stock y previsión'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const ValueKey('venue-name')), '');
+      await tester.pump();
+      expect(find.text('No se puede guardar todavía'), findsOneWidget);
+      await tester.tap(find.text('Descartar'));
+      await tester.pump();
+      expect(find.text('Sin cambios pendientes'), findsOneWidget);
+      expect(find.text('10%'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Café Sol'), findsOneWidget);
+    });
+
+    testWidgets('los días van en una fila y los botones alineados',
+        (tester) async {
+      for (final width in [320.0, 932.0, 1312.0]) {
+        await open(tester, size: Size(width, 4200), embedded: true);
+        expect(
+          {
+            for (var day = 1; day <= 7; day++)
+              tester.getTopLeft(find.byKey(ValueKey('open-day-$day'))).dy,
+          },
+          hasLength(1),
+        );
+        for (final side in ['Menos', 'Más']) {
+          expect(
+            {
+              for (final key in [
+                'break-short-after',
+                'break-short',
+                'break-long-after',
+                'break-long',
+              ])
+                tester.getTopLeft(find.byKey(ValueKey('$key-$side'))).dx,
+            },
+            hasLength(1),
+            reason: '$side a $width px',
+          );
+        }
+      }
+    });
+
+    testWidgets('reparte las tarjetas en columnas según el ancho',
+        (tester) async {
+      const titles = [
+        'Nombre y logotipo',
+        'Horario de apertura',
+        'Turnos y descansos',
+        'Plantas y zonas',
+        'Stock y previsión',
+        'Nombres de los puestos',
+      ];
+      await open(tester, embedded: true);
+      final name = find.byKey(const ValueKey('venue-name'));
+      await tester.enterText(name, 'Café Luna');
+      for (final (width, columns) in [
+        (800.0, 1),
+        (931.0, 1),
+        (932.0, 2),
+        (1311.0, 2),
+        (1312.0, 3),
+        (1920.0, 3),
+      ]) {
+        tester.view.physicalSize = Size(width, 3600);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          {
+            for (final t in titles)
+              tester.getTopLeft(find.widgetWithText(Card, t)).dx
+          },
+          hasLength(columns),
+          reason: '$width px',
+        );
+        // Lo que se está escribiendo sigue ahí, con el foco puesto.
+        final field = tester.widget<EditableText>(
+          find.descendant(of: name, matching: find.byType(EditableText)),
+        );
+        expect(field.controller.text, 'Café Luna');
+        expect(field.focusNode.hasFocus, isTrue, reason: '$width px');
+      }
     });
 
     testWidgets('un cambio de otro administrador no pisa lo que se edita',

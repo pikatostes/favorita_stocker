@@ -589,7 +589,7 @@ ThemeData _themeFrom(ColorScheme scheme, {AppSemanticColors? semantic}) {
       // Mismo contraste que la activa: son secciones, no opciones apagadas.
       unselectedLabelColor: scheme.onSurface,
       indicator: UnderlineTabIndicator(
-        borderSide: BorderSide(color: scheme.primary, width: 3),
+        borderSide: BorderSide(color: scheme.primary, width: 2),
         borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       indicatorSize: TabBarIndicatorSize.label,
@@ -704,17 +704,19 @@ ThemeData _themeFrom(ColorScheme scheme, {AppSemanticColors? semantic}) {
         ),
       ),
     ),
+    // Color secundario (turquesa): el principal es el de la navegación.
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
-            ? scheme.onPrimary
+            ? scheme.onSecondary
             : scheme.outline,
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
-            ? scheme.primary
+            ? scheme.secondary
             : scheme.surfaceContainerHighest,
       ),
+      trackOutlineColor: WidgetStatePropertyAll(inkBorder.color),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: scheme.primary,

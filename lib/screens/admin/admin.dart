@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_design.dart';
 import '../../notifications/notice_navigation.dart';
 import '../../widgets/app_logo.dart';
+import '../../widgets/app_navigation.dart';
 import '../../widgets/app_ui.dart';
 import '../../widgets/lazy_tab.dart';
 import '../incidents.dart';
@@ -80,7 +81,9 @@ class _AdminScreenState extends State<AdminScreen>
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: const AppLogo(),
+          title: AppVenueInSidebar.of(context)
+              ? const Text('Administración')
+              : const AppLogo(),
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(kTextTabBarHeight),
             // En un móvil estrecho no caben todas: el difuminado indica que

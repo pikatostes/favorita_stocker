@@ -34,6 +34,15 @@ class VenueSetupScreen extends StatefulWidget {
   State<VenueSetupScreen> createState() => _VenueSetupScreenState();
 }
 
+const _identityTitle = 'Nombre y logotipo';
+const _hoursTitle = 'Horario de apertura';
+const _shiftsTitle = 'Turnos y descansos';
+const _floorsTitle = 'Plantas y zonas';
+const _stockTitle = 'Stock y previsión';
+const _positionsTitle = 'Nombres de los puestos';
+
+const _tabular = [FontFeature.tabularFigures()];
+
 /// Planta en edición. Las nuevas no tienen clave, así que se distinguen por
 /// [id] y no por `Floor`.
 typedef _Draft = ({int id, Floor floor});
@@ -53,6 +62,7 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
     for (final position in JobPosition.values)
       position: TextEditingController(),
   };
+  final Map<String, GlobalKey> _cardKeys = {};
   bool _busy = false;
 
   @override
@@ -105,6 +115,38 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
 
   String? get _nameError =>
       _name.text.trim().isEmpty ? 'El nombre es obligatorio.' : null;
+
+  /// Tarjetas con cambios sin guardar, en el orden de la página.
+  List<String> get _changedSections {
+    final draft = _draft;
+    bool changed(List<Object?> Function(VenueSetup setup) read) =>
+        jsonEncode(read(draft)) != jsonEncode(read(_initial));
+    return [
+      if (changed((s) => [s.name])) _identityTitle,
+      if (changed((s) => [
+            s.openWeekdays.toList()..sort(),
+            s.openMin,
+            s.changeMin,
+            s.closeMin,
+            s.dayStartMin,
+          ]))
+        _hoursTitle,
+      if (changed((s) => [
+            s.rules.allowFullShifts,
+            s.rules.breakAllShifts,
+            s.rules.breakShortAfter,
+            s.rules.breakShort,
+            s.rules.breakLongAfter,
+            s.rules.breakLong,
+          ]))
+        _shiftsTitle,
+      if (changed((s) => [for (final f in s.openFloors) f.toJson()]))
+        _floorsTitle,
+      if (changed((s) => [s.rules.forecastMargin, s.rules.lowStockBoxes]))
+        _stockTitle,
+      if (changed((s) => [s.rules.toJson()['position_names']])) _positionsTitle,
+    ];
+  }
 
   VenueSetup get _draft => VenueSetup(
         name: _name.text.trim(),
@@ -282,7 +324,10 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
         subtitle: Text(subtitle),
         trailing: Text(
           formatMinutes(value),
-          style: Theme.of(context).textTheme.titleMedium,
+          style: Theme.of(context)
+              .textTheme
+              .titleMedium
+              ?.copyWith(fontFeatures: _tabular),
         ),
         onTap: _busy ? null : () => _pickTime(value, apply),
       );
@@ -311,20 +356,33 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
       contentPadding: EdgeInsets.zero,
       title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          button(Icons.remove, 'Menos', value - step),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48),
-            child: Text(
-              format(value),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
+      // Ancho fijo: los botones quedan alineados entre filas sea cual sea el
+      // valor.
+      trailing: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).colorScheme.outline),
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            button(Icons.remove, 'Menos', value - step),
+            SizedBox(
+              width: context.isMobileLayout ? 56 : 88,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  format(value),
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontFeatures: _tabular),
+                ),
+              ),
             ),
-          ),
-          button(Icons.add, 'Más', value + step),
-        ],
+            button(Icons.add, 'Más', value + step),
+          ],
+        ),
       ),
     );
   }
@@ -345,7 +403,7 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
 
   Widget _shiftsCard() => AppSectionCard(
         icon: Icons.free_breakfast_outlined,
-        title: 'Turnos y descansos',
+        title: _shiftsTitle,
         children: [
           _switchTile(
             'Turnos completos',
@@ -360,10 +418,11 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
             _rules.breakAllShifts,
             (on) => _rules = _rules.copyWith(breakAllShifts: on),
           ),
-          const Divider(),
+          const Divider(height: AppSpacing.lg),
           _amountTile(
             'break-short-after',
-            'Turno largo: más de',
+            'Turno largo',
+            subtitle: 'Si dura más de este tiempo.',
             value: _rules.breakShortAfter,
             format: formatHours,
             min: 0,
@@ -373,7 +432,7 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
           ),
           _amountTile(
             'break-short',
-            'Su descanso',
+            'Descanso en turno largo',
             value: _rules.breakShort,
             format: formatHours,
             min: 0,
@@ -381,10 +440,11 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
             step: 5,
             apply: (v) => _rules = _rules.copyWith(breakShort: v),
           ),
-          const Divider(),
+          const Divider(height: AppSpacing.lg),
           _amountTile(
             'break-long-after',
-            'Turno muy largo: más de',
+            'Turno muy largo',
+            subtitle: 'Si dura más de este tiempo.',
             value: _rules.breakLongAfter,
             format: formatHours,
             min: _rules.breakShortAfter + 30,
@@ -394,7 +454,7 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
           ),
           _amountTile(
             'break-long',
-            'Su descanso',
+            'Descanso en turno muy largo',
             value: _rules.breakLong,
             format: formatHours,
             min: 0,
@@ -402,21 +462,22 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
             step: 5,
             apply: (v) => _rules = _rules.copyWith(breakLong: v),
           ),
-          const MutedText('El descanso se resta de las horas trabajadas. Los '
-              'turnos ya creados conservan el suyo.'),
+          const SizedBox(height: AppSpacing.sm),
+          _help('El descanso se resta de las horas trabajadas. Los turnos ya '
+              'creados conservan el suyo.'),
         ],
       );
 
   Widget _stockCard() => AppSectionCard(
         icon: Icons.inventory_2_outlined,
-        title: 'Stock y previsión',
+        title: _stockTitle,
         children: [
           _amountTile(
             'forecast-margin',
             'Margen de la previsión',
             subtitle: 'Se añade a lo que se espera gastar.',
             value: _rules.forecastMargin,
-            format: (v) => '$v %',
+            format: (v) => '$v%',
             min: 0,
             max: 100,
             step: 5,
@@ -435,7 +496,9 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
             max: 50,
             apply: (v) => _rules = _rules.copyWith(lowStockBoxes: v),
           ),
-          const Divider(),
+          const Divider(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
+          _subheading('Cajas y unidades', instant: true),
           _linkTile(
             'Tipos de caja',
             'Unidades por caja y cuántas caben en un viaje.',
@@ -446,7 +509,6 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
             'Las que se usan en los pedidos.',
             () => showMeasuresDialog(context),
           ),
-          const MutedText('Las cajas y las unidades se guardan al momento.'),
         ],
       );
 
@@ -459,93 +521,166 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
         onTap: _busy ? null : onTap,
       );
 
+  /// Texto de ayuda de una tarjeta.
+  Widget _help(String text) {
+    final theme = Theme.of(context);
+    return Text(
+      text,
+      style: theme.textTheme.bodyMedium
+          ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    );
+  }
+
+  /// Título de un bloque de la tarjeta. Con [instant] avisa de que no depende
+  /// del botón Guardar cambios.
+  Widget _subheading(String text, {bool instant = false}) => Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(text, style: Theme.of(context).textTheme.labelLarge),
+          if (instant)
+            const StatusPill(
+              label: 'Se guarda al momento',
+              icon: Icons.bolt,
+              dense: true,
+            ),
+        ],
+      );
+
+  /// Campo con la etiqueta encima, fuera del contorno.
+  Widget _labeledField(String label, TextField field) => MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _subheading(label),
+            const SizedBox(height: AppSpacing.xs),
+            field,
+          ],
+        ),
+      );
+
   Widget _positionsCard() => AppSectionCard(
         icon: Icons.badge_outlined,
-        title: 'Nombres de los puestos',
+        title: _positionsTitle,
         children: [
-          const MutedText('Cómo se llama cada puesto en tu local. Vacío se usa '
-              'el nombre general.'),
+          _help('Cómo se llama cada puesto en tu local. Si lo dejas vacío se '
+              'usa el nombre general.'),
           for (final MapEntry(key: position, value: controller)
               in _positions.entries) ...[
             const SizedBox(height: AppSpacing.md),
-            TextField(
-              key: ValueKey('position-${position.db}'),
-              controller: controller,
-              enabled: !_busy,
-              maxLength: 30,
-              decoration: InputDecoration(
-                labelText: position.defaultLabel,
-                counterText: '',
+            _labeledField(
+              position.defaultLabel,
+              TextField(
+                key: ValueKey('position-${position.db}'),
+                controller: controller,
+                enabled: !_busy,
+                maxLength: 30,
+                decoration: InputDecoration(
+                  hintText: '${position.defaultLabel} (nombre general)',
+                  counterText: '',
+                ),
+                onChanged: (_) => setState(() {}),
               ),
-              onChanged: (_) => setState(() {}),
             ),
           ],
         ],
       );
 
-  Widget _identityCard() => AppSectionCard(
-        icon: Icons.storefront_outlined,
-        title: 'Nombre y logotipo',
-        children: [
+  Widget _identityCard() {
+    final scheme = Theme.of(context).colorScheme;
+    final name = _name.text.trim();
+    final hasLogo = venueSetup.value.logoPath != null;
+    return AppSectionCard(
+      icon: Icons.storefront_outlined,
+      title: _identityTitle,
+      children: [
+        _labeledField(
+          'Nombre del local',
           TextField(
             key: const ValueKey('venue-name'),
             controller: _name,
             enabled: !_busy,
             maxLength: 80,
-            decoration: InputDecoration(
-              labelText: 'Nombre del local',
-              errorText: _nameError,
-              counterText: '',
-            ),
+            decoration: InputDecoration(errorText: _nameError, counterText: ''),
             onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          const AppLogo(height: 56),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _subheading('Logotipo', instant: true),
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Column(
             children: [
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _changeLogo(remove: false),
-                icon: const Icon(Icons.upload_outlined),
-                label: const Text('Subir imagen'),
+              const MutedText('Vista previa'),
+              const SizedBox(height: AppSpacing.sm),
+              AppLogo(
+                height: 56,
+                alignment: Alignment.center,
+                name: name.isEmpty ? null : name,
               ),
-              if (venueSetup.value.logoPath != null)
-                TextButton(
-                  onPressed: _busy ? null : () => _changeLogo(remove: true),
-                  child: const Text('Quitar'),
-                ),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          const MutedText('Sin logotipo se muestra el nombre del local. El '
-              'logotipo se cambia al momento.'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _changeLogo(remove: false),
+              icon: const Icon(Icons.upload_outlined),
+              label: const Text('Subir imagen'),
+            ),
+            if (hasLogo)
+              TextButton(
+                onPressed: _busy ? null : () => _changeLogo(remove: true),
+                child: const Text('Quitar'),
+              ),
+          ],
+        ),
+        if (!hasLogo) ...[
+          const SizedBox(height: AppSpacing.sm),
+          _help('Sin logotipo se muestra el nombre del local.'),
         ],
-      );
+      ],
+    );
+  }
 
   Widget _hoursCard(String? error) => AppSectionCard(
         icon: Icons.schedule,
-        title: 'Horario de apertura',
+        title: _hoursTitle,
         children: [
-          Wrap(
-            spacing: AppSpacing.xs,
+          Row(
             children: [
-              for (var day = DateTime.monday; day <= DateTime.sunday; day++)
-                FilterChip(
-                  key: ValueKey('open-day-$day'),
-                  label: Text(weekdayShort(day)),
-                  selected: _weekdays.contains(day),
-                  onSelected: _busy
-                      ? null
-                      : (selected) => setState(
-                            () => selected
-                                ? _weekdays.add(day)
-                                : _weekdays.remove(day),
-                          ),
+              for (var day = DateTime.monday;
+                  day <= DateTime.sunday;
+                  day++) ...[
+                if (day > DateTime.monday) const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: _DayToggle(
+                    key: ValueKey('open-day-$day'),
+                    day: day,
+                    selected: _weekdays.contains(day),
+                    onTap: _busy
+                        ? null
+                        : () => setState(
+                              () => _weekdays.contains(day)
+                                  ? _weekdays.remove(day)
+                                  : _weekdays.add(day),
+                            ),
+                  ),
                 ),
+              ],
             ],
           ),
+          const SizedBox(height: AppSpacing.sm),
           _timeTile('time-open', 'Apertura', 'Empieza el primer turno.', _open,
               (value) => _open = value),
           _timeTile('time-change', 'Cambio de turno',
@@ -556,11 +691,14 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
               _close <= _open ? 'Ya es del día siguiente.' : 'El mismo día.',
               _close,
               (value) => _close = value),
+          const Divider(height: AppSpacing.lg),
           _timeTile(
               'time-day-start',
               'Cambio de jornada',
               'Antes de esta hora, las listas y los turnos son del día '
-                  'anterior.',
+                  'anterior.${_dayStart == _open ? ' Ahora coincide con la '
+                      'apertura: adelántalo si el equipo prepara el local '
+                      'antes de abrir.' : ''}',
               _dayStart,
               (value) => _dayStart = value),
           if (error != null)
@@ -570,10 +708,11 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
 
   Widget _floorsCard() => AppSectionCard(
         icon: Icons.layers_outlined,
-        title: 'Plantas y zonas',
+        title: _floorsTitle,
         children: [
-          const MutedText('La primera es la principal: mantenimiento trabaja '
-              'siempre en ella. Arrastra para cambiar el orden.'),
+          _help('La primera planta es la principal: no se puede quitar y el '
+              'puesto «${JobPosition.manteni.label}» siempre trabaja en ella. '
+              'Arrastra para cambiar el orden.'),
           const SizedBox(height: AppSpacing.sm),
           ReorderableListView(
             shrinkWrap: true,
@@ -609,38 +748,83 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
       type: MaterialType.transparency,
       child: ListTile(
         contentPadding: EdgeInsets.zero,
-        leading: Icon(floorIcon(floor)),
-        title: Text(floor.label),
-        subtitle: details.isEmpty ? null : Text(details.join(' · ')),
-        onTap: _busy ? null : () => _editFloor(index),
-        trailing: Row(
+        // El asa va al otro lado de la papelera, para no pulsarla al arrastrar.
+        leading: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
-              tooltip: 'Quitar ${floor.label}',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _busy || _floors.length == 1
-                  ? null
-                  : () => setState(() => _floors.removeAt(index)),
-            ),
             ReorderableDragStartListener(
               index: index,
               enabled: !_busy,
               child: const Padding(
-                padding: EdgeInsets.all(AppSpacing.sm),
+                padding: EdgeInsets.fromLTRB(0, 8, 12, 8),
                 child: Icon(Icons.drag_handle),
               ),
             ),
+            Icon(floorIcon(floor)),
           ],
         ),
+        title: Text(floor.label),
+        subtitle: details.isEmpty ? null : Text(details.join(' · ')),
+        onTap: _busy ? null : () => _editFloor(index),
+        trailing: index == 0
+            ? null
+            : IconButton(
+                tooltip: 'Quitar ${floor.label}',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _floors.removeAt(index)),
+              ),
       ),
     );
   }
 
+  /// Tarjetas repartidas en columnas según el ancho útil. Leídas de arriba
+  /// abajo y de izquierda a derecha conservan el orden del móvil.
+  List<List<Widget>> _columns(double width, String? error) {
+    // Al cambiar de columna, la clave conserva el foco y el texto a medias.
+    Widget card(String id, Widget child) => KeyedSubtree(
+          key: _cardKeys.putIfAbsent(id, GlobalKey.new),
+          child: child,
+        );
+    final identity = card('identity', _identityCard());
+    final hours = card('hours', _hoursCard(error));
+    final floors = card('floors', _floorsCard());
+    final shifts = card('shifts', _shiftsCard());
+    final stock = card('stock', _stockCard());
+    final positions = card('positions', _positionsCard());
+    if (width >= AppBreakpoints.threeColumnContent) {
+      return [
+        [identity, hours],
+        [shifts, floors],
+        [stock, positions],
+      ];
+    }
+    if (width >= AppBreakpoints.twoColumnContent) {
+      return [
+        [identity, hours, shifts],
+        [floors, stock, positions],
+      ];
+    }
+    return [
+      [identity, hours, shifts, floors, stock, positions],
+    ];
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) =>
+            _page(constraints.maxWidth - AppSpacing.lg * 2),
+      );
+
+  Widget _page(double width) {
     final error = _draft.hoursError;
-    final canSave = !_busy && _dirty && error == null && _nameError == null;
+    final columns = _columns(width, error);
+    final maxWidth = switch (columns.length) {
+      1 => 640.0,
+      2 => AppBreakpoints.contentMaxWidth,
+      _ => AppBreakpoints.wideContentMaxWidth,
+    };
     return Scaffold(
       appBar: widget.embedded
           ? null
@@ -650,22 +834,34 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
           padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
             AppContentFrame(
-              maxWidth: 640,
+              maxWidth: maxWidth,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_busy) const LinearProgressIndicator(),
-                  _identityCard(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _hoursCard(error),
-                  const SizedBox(height: AppSpacing.lg),
-                  _floorsCard(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _shiftsCard(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _stockCard(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _positionsCard(),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (i, cards) in columns.indexed) ...[
+                        if (i > 0) const SizedBox(width: AppSpacing.lg),
+                        Expanded(
+                          // El tabulador recorre cada columna entera.
+                          child: FocusTraversalGroup(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final (j, card) in cards.indexed) ...[
+                                  if (j > 0)
+                                    const SizedBox(height: AppSpacing.lg),
+                                  card,
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -673,7 +869,80 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
         ),
       ),
       // Siempre a la vista: la página es larga.
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: _saveBar(width, maxWidth, error),
+    );
+  }
+
+  /// Barra de guardado: qué hay pendiente o qué impide guardar, y los botones.
+  Widget _saveBar(double width, double maxWidth, String? hoursError) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dirty = _dirty;
+    final nameError = _nameError;
+    final blocked = nameError != null || hoursError != null;
+    final wide = width >= AppBreakpoints.tabletMin;
+
+    final (icon, title, detail) = blocked
+        ? (
+            Icons.error_outline,
+            'No se puede guardar todavía',
+            [
+              if (nameError != null) '$_identityTitle: $nameError',
+              if (hoursError != null) '$_hoursTitle: $hoursError',
+            ].join(' '),
+          )
+        : dirty
+            ? (
+                Icons.edit_outlined,
+                'Cambios sin guardar',
+                _changedSections.join(' · '),
+              )
+            : (
+                Icons.check_circle_outline,
+                'Sin cambios pendientes',
+                'El logotipo, las cajas y las unidades se guardan aparte, al '
+                    'momento.',
+              );
+    final status = Semantics(
+      liveRegion: true,
+      child: Row(
+        children: [
+          Icon(icon, color: blocked ? scheme.error : scheme.onSurface),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.labelLarge),
+                // En móvil, sin cambios, basta con las etiquetas de las tarjetas.
+                if (wide || dirty || blocked) MutedText(detail),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    final discard = TextButton(
+      onPressed: _busy ? null : () => setState(_load),
+      child: const Text('Descartar'),
+    );
+    final save = FilledButton(
+      onPressed: dirty && !blocked && !_busy ? _save : null,
+      child: const Text('Guardar cambios'),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: Border(
+          top: BorderSide(
+            color: theme.legacyUi ? scheme.outlineVariant : scheme.shadow,
+            width: theme.legacyUi ? 1 : AppCartoon.border,
+          ),
+        ),
+      ),
+      child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.lg,
@@ -682,12 +951,92 @@ class _VenueSetupScreenState extends State<VenueSetupScreen> {
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: canSave ? _save : null,
-                  child: const Text('Guardar cambios'),
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: wide
+                  ? Row(
+                      children: [
+                        Expanded(child: status),
+                        const SizedBox(width: AppSpacing.lg),
+                        if (dirty) ...[
+                          discard,
+                          const SizedBox(width: AppSpacing.sm),
+                        ],
+                        save,
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        status,
+                        const SizedBox(height: AppSpacing.sm),
+                        Row(
+                          children: [
+                            if (dirty) ...[
+                              discard,
+                              const SizedBox(width: AppSpacing.sm),
+                            ],
+                            Expanded(child: save),
+                          ],
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Día de la semana que se marca y desmarca. Ocupa el ancho disponible, para
+/// que los siete quepan en una fila.
+class _DayToggle extends StatelessWidget {
+  final int day;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _DayToggle({
+    super.key,
+    required this.day,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      child: Material(
+        color: selected ? scheme.secondaryContainer : scheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          side: BorderSide(
+            color: selected ? scheme.outline : scheme.outlineVariant,
+            width: AppCartoon.borderThin,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 44,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  weekdayShort(day),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: selected
+                        ? scheme.onSecondaryContainer
+                        : scheme.onSurfaceVariant,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
                 ),
               ),
             ),

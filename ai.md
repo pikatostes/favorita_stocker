@@ -584,6 +584,14 @@ anteriores a hoy − 2 años (`Schedule.retentionYears`).
   el detalle del día a 520 px y Inicio integra `IncidentsCard` dentro de sus
   columnas en lugar de dejarla debajo. Por debajo de 1440 se conservan los
   layouts anteriores.
+- **Configuración del local** (`VenueSetupScreen`): reparte sus tarjetas en
+  columnas según el ancho útil: una (máx. 640), dos desde `twoColumnContent`
+  (900) y tres desde `threeColumnContent` (1280). Cada tarjeta lleva una
+  `GlobalKey` para conservar el foco al redimensionar. La barra inferior dice
+  qué tarjetas tienen cambios sin guardar o qué impide guardar; lo que se guarda
+  aparte (logotipo, cajas y unidades) lleva la etiqueta «Se guarda al momento».
+- **Logotipo en la cabecera**: si el menú lateral ya lo muestra
+  (`AppVenueInSidebar.of(context)`), Admin pone su título en vez de repetirlo.
 - **Navegación**: `HomeScreen` con `IndexedStack` y una navegación adaptativa
   (`homeNavigationMode`): en **web** siempre es un **menú lateral a la izquierda**
   (`NavigationRail`), compacto en ventanas estrechas y extendido a partir de
