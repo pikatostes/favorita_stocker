@@ -40,7 +40,7 @@ void _tests(Widget Function(String email) landing) {
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expect(find.text('12:00'), findsNWidgets(2)); // reloj y franja
+      expect(find.text('09:00'), findsNWidgets(2)); // reloj y franja
     });
   }
 
@@ -55,12 +55,28 @@ void _tests(Widget Function(String email) landing) {
     expect(opened, ['/login', '/registro']);
   });
 
+  testWidgets('Registrar mi local abre el registro', (tester) async {
+    final opened = await pump(tester, const Size(390, 800));
+    await tester.ensureVisible(find.text('Registrar mi local').first);
+    await tester.tap(find.text('Registrar mi local').first);
+    await tester.pumpAndSettle();
+    expect(opened, ['/registro']);
+  });
+
+  testWidgets('Ver cómo funciona baja a los pasos', (tester) async {
+    await pump(tester, const Size(1440, 900));
+    await tester.ensureVisible(find.text('Ver cómo funciona'));
+    await tester.tap(find.text('Ver cómo funciona'));
+    await tester.pumpAndSettle();
+    expect(find.text('Registra tu local').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('la demo solo se ofrece si hay correo de contacto',
       (tester) async {
     await pump(tester, const Size(1440, 900));
     expect(find.text('Pedir una demo'), findsNothing);
     await pump(tester, const Size(1440, 900), email: 'hola@example.com');
-    expect(find.text('Pedir una demo'), findsNWidgets(2));
+    expect(find.text('Pedir una demo'), findsOneWidget);
   });
 
   testWidgets('la demo recalcula las cajas', (tester) async {
@@ -70,6 +86,6 @@ void _tests(Widget Function(String email) landing) {
       slider.onChanged!(0);
     }
     await tester.pump();
-    expect(find.text('Nada que subir'), findsOneWidget);
+    expect(find.text('Nada que reponer'), findsOneWidget);
   });
 }

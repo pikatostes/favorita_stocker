@@ -6,7 +6,7 @@
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "Turnos, tareas, incidencias, stock y montaje de cajas para bares, en una sola app.",
+    "description": "Turnos, tareas, incidencias, stock y pedidos para bares, restaurantes y cualquier local de hostelería, en una sola app.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

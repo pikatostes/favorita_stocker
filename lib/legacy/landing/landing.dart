@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_routes.dart';
+import '../../screens/landing/landing_content.dart';
 import '../../theme.dart';
 import '../../widgets/app_logo.dart';
 import '../legacy_theme.dart';
@@ -11,12 +12,13 @@ import 'crate_art.dart';
 import 'landing_demo.dart';
 import 'landing_sections.dart';
 
-/// Correo para los bares interesados. Se pasa al compilar
+/// Correo para los locales interesados. Se pasa al compilar
 /// (`--dart-define=CONTACT_EMAIL=…`); sin él no se muestra «Pedir una demo».
 const String _contactEmail = String.fromEnvironment('CONTACT_EMAIL');
 
-/// Portada pública: recorre una noche de trabajo, de la apertura a la
-/// previsión del día siguiente. El reloj de la cabecera avanza con el scroll.
+/// Portada pública para cualquier local de hostelería: cómo empezar, una jornada
+/// de trabajo con la app y sus particularidades. El reloj de la cabecera avanza
+/// con el scroll.
 class LegacyLandingScreen extends StatefulWidget {
   final String contactEmail;
 
@@ -30,10 +32,11 @@ class _LegacyLandingScreenState extends State<LegacyLandingScreen> {
   static const double _headerHeight = 68;
 
   /// Minutos desde medianoche del primer día en cada parada de la página.
-  static const _stops = [15 * 60, 16 * 60, 21 * 60, 28 * 60, 36 * 60];
+  static const _stops = [8 * 60, 10 * 60, 14 * 60, 24 * 60, 33 * 60];
 
   final _scroll = ScrollController();
   final _content = GlobalKey();
+  final _steps = GlobalKey();
   final _stopKeys = [for (final _ in _stops) GlobalKey()];
   final _minutes = ValueNotifier<int>(_stops.first);
 
@@ -85,8 +88,8 @@ class _LegacyLandingScreenState extends State<LegacyLandingScreen> {
         ),
       );
 
-  void _showDemo() {
-    final target = _stopKeys[3].currentContext!;
+  void _showSteps() {
+    final target = _steps.currentContext!;
     Scrollable.ensureVisible(
       target,
       duration: MediaQuery.disableAnimationsOf(context)
@@ -130,19 +133,34 @@ class _LegacyLandingScreenState extends State<LegacyLandingScreen> {
   List<Widget> _buildBands(BuildContext context) => [
         _Hero(
           key: _stopKeys[0],
-          onContact: widget.contactEmail.isEmpty ? null : _requestDemo,
-          onDemo: _showDemo,
+          onRegister: () => _open(AppRoutes.register),
+          onHowItWorks: _showSteps,
+        ),
+        LandingBand(
+          key: _steps,
+          color: Colors.white,
+          child: const LandingSection(
+            title: LandingCopy.stepsTitle,
+            intro: LandingCopy.stepsIntro,
+            ink: AppColors.marronCarbon,
+            display: landingDisplay,
+            child: LandingGrid(
+              items: landingSteps,
+              columns: 4,
+              numbered: true,
+              ink: AppColors.marronCarbon,
+              accent: AppColors.azulElectrico,
+              display: landingDisplay,
+            ),
+          ),
         ),
         LandingBand(
           key: _stopKeys[1],
           color: AppColors.cremaClara,
           child: const LandingMoment(
-            hour: '16:00',
-            title: 'Cada planta sabe quién abre',
-            body: 'Genera el horario del mes con los días, los tramos y el '
-                'mínimo de gente por planta que tú decidas. La app reparte las '
-                'horas entre el equipo; tú retocas y publicas, y cada persona '
-                'recibe el aviso de su turno.',
+            hour: '10:00',
+            title: LandingCopy.shiftsTitle,
+            body: LandingCopy.shiftsBody,
             ink: AppColors.marronCarbon,
             accent: AppColors.azulElectrico,
             sample: ShiftSample(),
@@ -152,11 +170,9 @@ class _LegacyLandingScreenState extends State<LegacyLandingScreen> {
           key: _stopKeys[2],
           color: AppColors.azulElectrico,
           child: const LandingMoment(
-            hour: '21:00',
-            title: 'Con el bar lleno, nada se queda en el aire',
-            body: 'Las tareas tienen responsable, prioridad y fecha, y las de '
-                'siempre se repiten solas. Si algo se rompe, cualquiera lo '
-                'apunta en el momento y se sigue hasta que está resuelto.',
+            hour: '14:00',
+            title: LandingCopy.boardTitle,
+            body: LandingCopy.boardBody,
             ink: Colors.white,
             accent: Colors.white,
             sample: BoardSample(),
@@ -166,12 +182,9 @@ class _LegacyLandingScreenState extends State<LegacyLandingScreen> {
           key: _stopKeys[3],
           color: AppColors.marronProfundo,
           child: const LandingMoment(
-            hour: '04:00',
-            title: 'Apuntas lo gastado y las cajas salen hechas',
-            body: 'Al cerrar, cada planta guarda su lista y el stock se '
-                'descuenta solo. La app monta las cajas, aprovecha los huecos '
-                'y las reparte en los viajes justos. Pruébalo aquí: es el mismo '
-                'cálculo que usa la app.',
+            hour: '00:00',
+            title: LandingCopy.cratesTitle,
+            body: LandingCopy.cratesBody,
             ink: AppColors.cremaClara,
             accent: AppColors.ambarDorado,
             stacked: true,
@@ -182,34 +195,40 @@ class _LegacyLandingScreenState extends State<LegacyLandingScreen> {
           key: _stopKeys[4],
           color: AppColors.verdePetroleo,
           child: const LandingMoment(
-            hour: '12:00',
-            title: 'Y al día siguiente, ya sabes qué subir',
-            body: 'La previsión parte de tus últimas ocho noches comparables '
-                'y da más peso a las recientes. La ajusta con la misma época '
-                'de años anteriores y añade un 10 % de margen.',
+            hour: '09:00',
+            title: LandingCopy.forecastTitle,
+            body: LandingCopy.forecastBody,
             ink: AppColors.cremaClara,
             accent: AppColors.azulClaro,
             sample: ForecastSample(),
           ),
         ),
-        LandingBand(
+        const LandingBand(
           color: AppColors.cremaClara,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'Para quien vive de la noche',
-                  style: landingDisplay(
-                    MediaQuery.sizeOf(context).width < 900 ? 32 : 48,
-                    AppColors.marronCarbon,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 40),
-              const AudienceList(),
-            ],
+          child: LandingSection(
+            title: LandingCopy.featuresTitle,
+            ink: AppColors.marronCarbon,
+            display: landingDisplay,
+            child: LandingGrid(
+              items: landingFeatures,
+              columns: 3,
+              ink: AppColors.marronCarbon,
+              accent: AppColors.azulElectrico,
+              display: landingDisplay,
+            ),
+          ),
+        ),
+        const LandingBand(
+          color: Colors.white,
+          child: LandingSection(
+            title: LandingCopy.audienceTitle,
+            ink: AppColors.marronCarbon,
+            display: landingDisplay,
+            child: LandingAudienceList(
+              ink: AppColors.marronCarbon,
+              divider: AppColors.beigeMadera,
+              display: landingDisplay,
+            ),
           ),
         ),
         _Closing(
@@ -319,10 +338,14 @@ class _Header extends StatelessWidget {
 }
 
 class _Hero extends StatelessWidget {
-  final VoidCallback? onContact;
-  final VoidCallback onDemo;
+  final VoidCallback onRegister;
+  final VoidCallback onHowItWorks;
 
-  const _Hero({super.key, required this.onContact, required this.onDemo});
+  const _Hero({
+    super.key,
+    required this.onRegister,
+    required this.onHowItWorks,
+  });
 
   /// Caja casi llena: mezcla de bebidas y dos huecos por rellenar.
   static final List<Color> _caps = [
@@ -345,7 +368,7 @@ class _Hero extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            'Del primer turno a la última caja',
+            LandingCopy.heroTitle,
             style: landingDisplay(
               wide
                   ? (size.width * 0.056).clamp(48, 84)
@@ -358,8 +381,7 @@ class _Hero extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: const Text(
-            'La app que organiza los turnos, las tareas y el stock de tu bar, '
-            'y te dice cuántas cajas subir para la próxima noche.',
+            LandingCopy.heroBody,
             style: TextStyle(
               fontSize: 20,
               height: 1.5,
@@ -372,24 +394,16 @@ class _Hero extends StatelessWidget {
           spacing: 14,
           runSpacing: 14,
           children: [
-            if (onContact != null)
-              FilledButton(
-                style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
-                onPressed: onContact,
-                child: const Text('Pedir una demo'),
-              ),
-            if (onContact != null)
-              OutlinedButton(
-                style: _outline,
-                onPressed: onDemo,
-                child: const Text('Probar el montaje de cajas'),
-              )
-            else
-              FilledButton(
-                style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
-                onPressed: onDemo,
-                child: const Text('Probar el montaje de cajas'),
-              ),
+            FilledButton(
+              style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
+              onPressed: onRegister,
+              child: const Text(LandingCopy.register),
+            ),
+            OutlinedButton(
+              style: _outline,
+              onPressed: onHowItWorks,
+              child: const Text(LandingCopy.howItWorks),
+            ),
           ],
         ),
       ],
@@ -490,7 +504,6 @@ class _Closing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 900;
-    final canContact = onContact != null;
     return LandingBand(
       color: AppColors.ambarDorado,
       child: Column(
@@ -499,7 +512,7 @@ class _Closing extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              canContact ? '¿Lo vemos en tu bar?' : 'Nos vemos en la barra',
+              LandingCopy.closingTitle,
               style: landingDisplay(
                 compact ? 38 : 68,
                 AppColors.marronProfundo,
@@ -507,12 +520,9 @@ class _Closing extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          Text(
-            canContact
-                ? 'Cuéntanos cómo es tu local y te la enseñamos funcionando. '
-                    'Si ya eres del equipo, entra con tu cuenta.'
-                : 'Si ya eres del equipo, entra con tu cuenta o crea una nueva.',
-            style: const TextStyle(
+          const Text(
+            LandingCopy.closingBody,
+            style: TextStyle(
               fontSize: 19,
               height: 1.5,
               color: AppColors.marronProfundo,
@@ -523,29 +533,22 @@ class _Closing extends StatelessWidget {
             spacing: 14,
             runSpacing: 14,
             children: [
-              if (canContact)
-                FilledButton(
-                  style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
+              FilledButton(
+                style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
+                onPressed: onRegister,
+                child: const Text(LandingCopy.register),
+              ),
+              OutlinedButton(
+                style: _outline,
+                onPressed: onLogin,
+                child: const Text('Entrar'),
+              ),
+              if (onContact != null)
+                OutlinedButton(
+                  style: _outline,
                   onPressed: onContact,
                   child: const Text('Pedir una demo'),
                 ),
-              if (canContact)
-                OutlinedButton(
-                  style: _outline,
-                  onPressed: onLogin,
-                  child: const Text('Entrar'),
-                )
-              else
-                FilledButton(
-                  style: _solid(AppColors.marronProfundo, AppColors.cremaClara),
-                  onPressed: onLogin,
-                  child: const Text('Entrar'),
-                ),
-              OutlinedButton(
-                style: _outline,
-                onPressed: onRegister,
-                child: const Text('Crear cuenta'),
-              ),
             ],
           ),
         ],

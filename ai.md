@@ -91,7 +91,7 @@ lib/
     schedule_data.dart   ScheduleData: turnos del mes agrupados por fecha (byDate).
     schedule_repository.dart Carga en paralelo de turnos, usuarios y excepciones.
   screens/
-    landing/             Portada pública (`/`, solo web): landing.dart, landing_sections.dart, landing_demo.dart y crate_art.dart.
+    landing/             Portada pública (`/`, solo web): landing.dart, landing_content.dart (textos y secciones comunes con la legacy), landing_sections.dart, landing_demo.dart y crate_art.dart.
     home.dart            Navegación adaptativa (barra inferior o menú lateral) + IndexedStack; exporta home_tabs.dart.
     home/
       home_tabs.dart     HomeTab, visibleHomeTabs y modo de navegación por ancho.

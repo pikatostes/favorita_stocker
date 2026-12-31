@@ -78,7 +78,7 @@ class _CrateDemoState extends State<CrateDemo> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Mueve lo que se ha gastado esta noche',
+          'Mueve lo que se ha gastado hoy',
           style: text.titleMedium?.copyWith(color: AppColors.vanillaCream),
         ),
         const SizedBox(height: 20),
@@ -134,7 +134,7 @@ class _CrateDemoState extends State<CrateDemo> {
           liveRegion: true,
           child: Text(
             crates == 0
-                ? 'Nada que subir'
+                ? 'Nada que reponer'
                 : '$crates ${crates == 1 ? 'caja' : 'cajas'}, '
                     '$trips ${trips == 1 ? 'viaje' : 'viajes'}',
             style: landingDisplay(34, AppColors.vanillaCream),

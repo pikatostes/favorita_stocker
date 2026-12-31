@@ -41,7 +41,7 @@ class LandingBand extends StatelessWidget {
   }
 }
 
-/// Momento de la noche: hora, titular, explicación y una muestra de la app.
+/// Momento de la jornada: hora, titular, explicación y una muestra de la app.
 class LandingMoment extends StatelessWidget {
   final String hour;
   final String title;
@@ -135,20 +135,20 @@ class LandingMoment extends StatelessWidget {
       );
 }
 
-/// Muestra del horario de una noche, de 16:00 a 04:00, por plantas.
+/// Muestra del horario de un día, de 12:00 a 00:00, por zonas.
 class ShiftSample extends StatelessWidget {
   const ShiftSample({super.key});
 
-  // Horas desde las 16:00.
+  // Horas desde las 12:00.
   static const _floors = [
     (
-      name: 'Planta baja',
+      name: 'Sala',
       color: AppColors.dinerRed,
       ink: Colors.white,
       shifts: [(name: 'Lucía', start: 0, end: 12)],
     ),
     (
-      name: 'Karaoke',
+      name: 'Barra',
       color: AppColors.midnightBlue,
       ink: Colors.white,
       shifts: [
@@ -178,10 +178,10 @@ class ShiftSample extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   for (final label in const [
+                    '12:00',
                     '16:00',
                     '20:00',
-                    '00:00',
-                    '04:00'
+                    '00:00'
                   ])
                     Flexible(
                       child: Text(label, maxLines: 1, style: _axis),
@@ -239,7 +239,7 @@ class ShiftSample extends StatelessWidget {
   static const _axis = TextStyle(fontSize: 14, color: AppColors.vintageBlack);
 }
 
-/// Muestra de tareas (se pueden marcar) e incidencias en plena noche.
+/// Muestra de tareas (se pueden marcar) e incidencias en pleno servicio.
 class BoardSample extends StatefulWidget {
   const BoardSample({super.key});
 
@@ -251,11 +251,11 @@ class _BoardSampleState extends State<BoardSample> {
   final Map<String, bool> _tasks = {
     'Reponer hielo en la terraza': true,
     'Limpiar grifos de cerveza': false,
-    'Revisar los micros del karaoke': false,
+    'Montar las mesas de la terraza': false,
   };
 
   static const _incidents = [
-    ('La nevera pequeña no enfría', 'Planta baja', 'En proceso'),
+    ('La nevera pequeña no enfría', 'Barra', 'En proceso'),
     ('Mesa coja junto a la puerta', 'Terraza', 'Abierta'),
   ];
 
@@ -444,75 +444,4 @@ class ForecastSample extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Lista a dos columnas: a quién va dirigido y qué obtiene.
-class AudienceList extends StatelessWidget {
-  const AudienceList({super.key});
-
-  static const _rows = [
-    (
-      'Bares y pubs',
-      'El encargado prepara el mes, el equipo consulta su turno en el móvil y '
-          'la barra apunta lo gastado antes de cerrar.',
-    ),
-    (
-      'Locales con varias zonas',
-      'Cada planta lleva su propia lista y su equipo. La terraza tiene además '
-          'un stock separado del general.',
-    ),
-    (
-      'Distribuidores de bebida',
-      'El consumo queda guardado por producto y por noche: una base clara para '
-          'hablar de pedidos con el bar.',
-    ),
-    (
-      'Mantenimiento y servicios',
-      'Cada avería llega con su planta, su categoría y su estado, sin '
-          'perseguir a nadie por teléfono.',
-    ),
-  ];
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 760;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (who, what) in _rows) ...[
-                const Divider(height: 1, color: AppColors.peachSoda),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 26),
-                  child: Flex(
-                    direction: wide ? Axis.horizontal : Axis.vertical,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: wide ? constraints.maxWidth * 0.42 : null,
-                        child: Text(
-                          who,
-                          style: landingDisplay(22, AppColors.vintageBlack),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Flexible(
-                        flex: wide ? 1 : 0,
-                        child: Text(
-                          what,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            height: 1.5,
-                            color: AppColors.vintageBlack,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          );
-        },
-      );
 }
